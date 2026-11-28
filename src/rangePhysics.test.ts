@@ -72,3 +72,45 @@ test('ловушка различает бедро и голень при рас
  const before={x:97,y:44,w:16,h:16},after={...before,x:41};
  assert.equal(trapContact(after,before,[thigh,shin],[thigh,shin])?.layer,'right-shin');
 });
+
+test('границы удерживают повернувшееся тело после изменения позы и сильных комбинированных импульсов',async()=>{
+ const {resolveContacts}=await import('./rangeContacts');
+ for(const [w,h] of [[320,650],[375,510],[800,320],[290,200]]){
+  const size=Math.min(w*.57,h*.48,272),floor=rangeFloor(h);
+  let cx=w/2,cy=floor-size*.6;
+  for(let frame=0;frame<360;frame++){
+   const angle=frame*.23;
+   // Bounding rectangle of a rotating body, including extremities.
+   const bw=size*(Math.abs(Math.cos(angle))*.8+Math.abs(Math.sin(angle))*1.04);
+   const bh=size*(Math.abs(Math.sin(angle))*.8+Math.abs(Math.cos(angle))*1.04);
+   const box:BodyBox={part:'torso',x:cx-bw/2,y:cy-bh/2,w:bw,h:bh};
+   const vx=frame%2?1950:-1950,vy=frame%3?1700:-1500;
+   const hit=resolveContacts([box],vx*.04,vy*.04,vx,vy,w,h);
+   cx+=hit.dx;cy+=hit.dy;
+   assert.ok(cx-bw/2>=-1e-7);
+   assert.ok(cx+bw/2<=w+1e-7);
+   assert.ok(cy-bh/2>=-1e-7);
+   assert.ok(cy+bh/2<=floor+1e-7);
+   // A stationary pose can expand into a wall on the following frame.
+   const expanded={...box,x:cx-bw/2+20,y:cy-bh/2+20};
+   const confined=resolveContacts([expanded],0,0,0,0,w,h);
+   assert.ok(expanded.x+confined.dx+expanded.w<=w+1e-7);
+   assert.ok(expanded.y+confined.dy+expanded.h<=floor+1e-7);
+  }
+ }
+});
+
+test('экстремальная поза сначала уменьшается до размера арены, затем ограничивается стенами',async()=>{
+ const {bodyFitScale,resolveContacts}=await import('./rangeContacts');
+ for(const [w,h] of [[320,650],[800,180]]){
+  const box:BodyBox={part:'torso',x:-500,y:-700,w:1400,h:1300};
+  const fit=bodyFitScale([box],w,h);
+  assert.ok(fit>0&&fit<1);
+  const fitted={...box,w:box.w*fit*.98,h:box.h*fit*.98};
+  const resolved=resolveContacts([fitted],5000,5000,1950,1700,w,h);
+  assert.ok(fitted.x+resolved.dx>=-1e-7);
+  assert.ok(fitted.x+resolved.dx+fitted.w<=w+1e-7);
+  assert.ok(fitted.y+resolved.dy>=-1e-7);
+  assert.ok(fitted.y+resolved.dy+fitted.h<=rangeFloor(h)+1e-7);
+ }
+});

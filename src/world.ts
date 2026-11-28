@@ -4,7 +4,7 @@ export type PollState={
  choice:number|null;counts:number[]|null;totalVotes:number;manualCounts?:number[];
 };
 export type WorldState={now:number;paused:boolean;poll:PollState|null};
-export const pollLimits={question:160,option:80,options:6,maxMinutes:10_080} as const;
+export const pollLimits={question:160,option:80,options:12,maxMinutes:10_080} as const;
 
 export function gameTime(wallTime:number,pauses:readonly PausePeriod[]){
  let paused=0;

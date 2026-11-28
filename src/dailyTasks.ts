@@ -2,7 +2,7 @@ import {FOOD} from './balance';
 import type {ActivityKind} from './activities';
 import type {Game} from './game';
 
-const dailyPay=[500,1000,1800] as const;
+const dailyPay=[150,350,700] as const;
 const task=(tier:0|1|2,target:number,title:string)=>({title,target,tier,reward:dailyPay[tier]});
 const activeTasks={
  bathStart:task(0,1,'Начни мыться в ванной'),
@@ -42,10 +42,10 @@ export type DailyReward={day:number;id:TaskId};
 
 const hour=3_600_000;
 const dayMs=24*hour;
-const dailyWindow=12*hour;
+const dailyWindow=dayMs;
 const moscowNoon=9*hour; // 12:00 in Moscow is 09:00 UTC.
-// Keep existing noon IDs and earned rewards. Midnight uses the following half-integer ID.
-export const dailyDay=(time:number)=>Math.floor((time-moscowNoon)/dailyWindow)/2;
+// Each daily period starts at noon Moscow time.
+export const dailyDay=(time:number)=>Math.floor((time-moscowNoon)/dailyWindow);
 export const dailyStart=(day:number)=>day*dayMs+moscowNoon;
 export const dailyEnd=(day:number)=>dailyStart(day)+dailyWindow;
 export const nextDailyReset=(time:number)=>dailyEnd(dailyDay(time));
@@ -55,7 +55,7 @@ const tierTasks:readonly (readonly ActiveTask[])[]=[
  ['computerFive','dumbbellSessions','balancedStats'],
 ];
 const noodlePrice=FOOD.find(item=>item.id==='noodles')!.price;
-const isBeforeTen=(day:number,time:number)=>!Number.isInteger(day)&&time<dailyStart(day)+10*hour;
+const isBeforeTen=(day:number,time:number)=>time<dailyStart(day)+22*hour;
 
 export function newDaily(day:number,game:Game,now:number):DailyProgress{
  const previous=game.daily&&game.daily.day<day?game.daily.ids:[];
@@ -140,7 +140,7 @@ export function recordDailyPet(game:Game,time:number){
 export function recordDailyWake(game:Game,time:number){
  if(game.daily?.day!==dailyDay(time))return game;
  const next=recordDailyAction(game,'wake',time);
- return isBeforeTen(game.daily.day,time)?progressTask(next,'wakeBeforeTen'):next;
+ return time>=dailyStart(game.daily.day)+12*hour&&isBeforeTen(game.daily.day,time)?progressTask(next,'wakeBeforeTen'):next;
 }
 
 export function recordDailyActivity(game:Game,activity:string,at:number){

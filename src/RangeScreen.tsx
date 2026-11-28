@@ -1,4 +1,5 @@
 import {playPoopSound,preparePoopSounds,stopPoopSounds} from './rangePoopSound';
+import {createRangeGroanPlayer,prepareRangeGroans} from './rangeGroanSound';
 import {memo,useEffect,useRef,useState,type ReactNode,type PointerEvent,type CSSProperties} from 'react';
 import type {Hit} from './body';
 import {reactions} from './body';
@@ -7,7 +8,7 @@ import {getSoundContext,isSoundMuted,prepareRangeShot,playRangeShot} from './sou
 import {useRangeMotion} from './useRangeMotion';
 import {limit} from './rangePhysics';
 import {anchorRangeMark,RANGE_BALANCE,freshRange,regrowPart,hitRange,rangePart,type RangePart,type Source} from './rangeDamage';
-import {floorFraction,floorReserve,rangeFloor,resolveContacts,wallInset,type BodyBox,type Contact} from './rangeContacts';
+import {floorFraction,floorReserve,rangeFloor,resolveContacts,bodyFitScale,type BodyBox,type Contact} from './rangeContacts';
 import {useRangePieces} from './useRangePieces';
 import {useRangeTraps} from './useRangeTraps';
 import {playBatImpact,playImpactRecording,playSawCloth,playTrapRecording,prepareTrapRecording} from './rangeTrapSound';
@@ -17,7 +18,7 @@ import type {Outfit} from './wardrobe';
 import type {HairWetness} from './hair';
 import './range.css';
 
-type Weapon='pistol'|'bat'|'hand';
+type Weapon='pistol'|'bat';
 type DamageType='hole'|'bruise'|'tear'|'scratch'|'splat';
 type Damage={
  id:number;
@@ -33,12 +34,19 @@ type Damage={
 };
 type Target=Pick<Damage,'bodyPart'|'layer'|'x'|'y'>&{clientX?:number;clientY?:number;aimX?:number;aimY?:number};
 
-const weapons=[{id:'pistol',name:'Пистолет',action:'Выстрелить'},{id:'bat',name:'Бита',action:'Ударить битой'},{id:'hand',name:'Рука',action:'Подбросить'},{id:'poop',name:'Говно',action:'Бросить говно'}] as const;
+const weapons=[{id:'pistol',name:'Пистолет',action:'Выстрелить'},{id:'bat',name:'Бита',action:'Ударить битой'},{id:'poop',name:'Говно',action:'Бросить говно'}] as const;
 const poopWeaponIndex=weapons.findIndex(weapon=>weapon.id==='poop');
 const timedTrapRecordings={saw:'saw-motor',fan:'fan',weight:'weight-fall'} as const;
 type TimedTrap=keyof typeof timedTrapRecordings;
 const timedTraps=Object.keys(timedTrapRecordings) as TimedTrap[];
 type AvatarBox=[x:number,y:number,width:number,height:number];
+// The corners of the head atlas are transparent. Measure the visible contour
+// so a tilted head can reach a wall before it bounces.
+const headOutline=[
+ [23.5,26],[25,18],[33,6],[42,1],[53,-.7],[62,0],
+ [71,6],[77.4,19],[77.5,28],[72,37],[72,41],[64,46],
+ [57,50],[50,52],[43,51],[36,47],[30,45],[29,37],
+] as const;
 const jointBounds:Record<AvatarLayer,AvatarBox>={
  head:[21,-3,58,58],torso:[32,46,36,29],
  'right-arm':[29,50,9,21],'left-arm':[62,50,9,21],
@@ -48,7 +56,6 @@ const jointBounds:Record<AvatarLayer,AvatarBox>={
 };
 const collisionLayers=Object.keys(jointBounds) as AvatarLayer[];
 const arenaStyle={
- '--range-wall-inset':`${wallInset*100}%`,
  '--range-floor-inset':`max(${(1-floorFraction)*100}%,${floorReserve}px)`,
 } as CSSProperties;
 const fragmentBounds:Partial<Record<RangePart,AvatarBox>>={
@@ -60,7 +67,7 @@ function hitName(part:RangePart):Hit{return part==='torso'?'belly':part.endsWith
 
 function WeaponArt({weapon,firing=false}:{weapon:Weapon;firing?:boolean}){
  return <svg viewBox="0 0 96 74" aria-hidden="true" shapeRendering="crispEdges">
-  {weapon==='hand'?<path d="M28 40V20H36V36H39V10H47V36H50V14H58V38H61V24H69V48L59 66H33L18 48V39H25L33 47Z" fill="#ffc18d" stroke="#38223b" strokeWidth="3"/>:weapon==='pistol'?<>
+  {weapon==='pistol'?<>
    <path d="M21 29H83V47H65L60 52H52L46 70H29L33 46H21Z" fill="#22243b" stroke="#0d1020" strokeWidth="3"/>
    <path d="M21 29H83V41H21Z" fill="#7c89aa" stroke="#191c32" strokeWidth="3"/>
    <path d="M26 32H77M74 34V40M68 34V40" fill="none" stroke="#b9c5dd" strokeWidth="2"/>
@@ -122,6 +129,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
  });
  const [emotion,setEmotion]=useState('scared');
  const emotionAt=useRef(-Infinity);
+ const [poopReaction,setPoopReaction]=useState<{id:number;face:'pain'|'angry'}|null>(null);
  const [damages,setDamages]=useState<Damage[]>([]);
  const [poopThrows,setPoopThrows]=useState<PoopThrow[]>([]);
  const [swing,setSwing]=useState<{id:number;target:Target}|null>(null);
@@ -145,6 +153,13 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
  function measure(layer:AvatarLayer,fragment=false){
   const m=surface(layer)?.getScreenCTM();
   if(!m)return;
+  if(layer==='head'&&!fragment){
+   const outline=outfit.hat>=0?[...headOutline,[17,20],[32,-5],[68,-5],[83,20]]:headOutline;
+   const xs=outline.map(([x,y])=>m.a*x+m.c*y+m.e);
+   const ys=outline.map(([x,y])=>m.b*x+m.d*y+m.f);
+   const left=Math.min(...xs),top=Math.min(...ys);
+   return {left,top,width:Math.max(...xs)-left,height:Math.max(...ys)-top,viewBox:''};
+  }
   const bounds=(fragment?fragmentBounds[rangePart(layer)]:undefined)??jointBounds[layer];
   const [x,y,w,h]=bounds;
   // Transform the local rectangle without measuring hidden frames of the head atlas.
@@ -163,7 +178,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   impactSound('weight-impact');
  });
  const physics=useRangeMotion(stage,actor,(collision,trapDriven)=>{
-  if(collision.boundary&&collision.side!=='ceiling'&&physics.motion==='held'&&performance.now()-surfaceTouchAt.current>=145){
+  if(collision.boundary&&collision.side!=='ceiling'&&(physics.motion==='held'||collision.speed>=140)&&performance.now()-surfaceTouchAt.current>=145){
    surfaceTouchAt.current=performance.now();
    const id=++sequence.current;
    setSurfaceTouch({id,side:collision.side,x:collision.x,y:collision.y});
@@ -179,7 +194,15 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   }
  },(dx,dy,vx,vy)=>{
   const arena=stage.current;
-  return arena?resolveContacts(bodyBoxes(),dx,dy,vx,vy,arena.clientWidth,arena.clientHeight):{dx:0,dy:0,contacts:[]};
+  if(!arena||arena.clientWidth<=0||arena.clientHeight<=0)return {dx:0,dy:0,contacts:[]};
+  let boxes=bodyBoxes();
+  const fit=bodyFitScale(boxes,arena.clientWidth,arena.clientHeight);
+  if(fit<1&&actor.current){
+   // Rare extreme joint poses must fit before boundary translation can succeed.
+   actor.current.style.maxWidth=`${actor.current.clientWidth*fit*.98}px`;
+   boxes=bodyBoxes();
+  }
+  return resolveContacts(boxes,dx,dy,vx,vy,arena.clientWidth,arena.clientHeight);
  },traps.update);
 
  function bodyBoxes():BodyBox[]{
@@ -215,6 +238,8 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
  const timers=useRef(new Set<number>());
  const reactionTimer=useRef<number>(undefined);
  const output=useRef<GainNode>(null);
+ const groans=useRef<ReturnType<typeof createRangeGroanPlayer>>(null);
+ groans.current??=createRangeGroanPlayer();
  const trapSounds=useRef<Partial<Record<TimedTrap,()=>void>>>({});
  const weapon=weapons[selected];
 
@@ -226,6 +251,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   };
   document.addEventListener('visibilitychange',removeExpired);
   return ()=>{
+   groans.current?.stop();
    stopPoopSounds();
    pending.forEach(timer=>window.clearTimeout(timer));
    pending.clear();
@@ -252,6 +278,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   const audio=getSoundContext();
   if(!audio)return;
   if(!output.current){output.current=audio.createGain();output.current.connect(audio.destination);}
+  prepareRangeGroans(audio);
   return {audio,output:output.current};
  }
  function stopTrapSound(kind:TimedTrap){
@@ -283,6 +310,8 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   const part=rangePart(target.layer),previous=ledger.current;
   const next=hitRange(previous,part,source,id);
   if(next===previous)return false;
+  const audio=rangeAudio();
+  if(audio)groans.current!.play(audio.audio,audio.output);
   const room=stage.current!.getBoundingClientRect();
   const fresh=[...next.detached].filter(p=>!previous.detached.has(p));
   const pieces=fresh.map(p=>{
@@ -313,6 +342,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   collapsing.current=false;replacementQueued.current=false;setFading(false);setGrowing([]);setSpawning(true);
   ledger.current=freshRange();setHealth(ledger.current);setDamages([]);setSwing(null);setReaction(null);setBursts([]);setSurfaceTouch(null);
   setPoopThrows([]);
+  setPoopReaction(null);
   cameraShake.current?.cancel();
   dodgeAnimation.current?.cancel();
   fragments.reset();physics.reset();setEmotion('scared');emotionAt.current=-Infinity;impactAt.current=0;
@@ -349,6 +379,10 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   const aim=follow();
   if(!aim)return;
   const id=++sequence.current,miss=Math.random()>=.7;
+  function react(face:'pain'|'angry',duration:number){
+   setPoopReaction({id,face});
+   after(()=>setPoopReaction(current=>current?.id===id?null:current),duration);
+  }
   const sound=rangeAudio();
   if(sound){
    playPoopSound('throw',sound.audio,sound.output);
@@ -359,6 +393,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   const from={x:width*(side<0?.92:.08),y:rangeFloor(height)-13};
   if(miss)after(()=>{
    if(!rig.current||collapsing.current)return;
+   react('pain',620);
    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
    const lean=side*(reduced?14:28),angle=side*(reduced?7:17);
    dodgeAnimation.current?.cancel();
@@ -373,12 +408,12 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
    setPoopThrows(shots=>shots.filter(shot=>shot.id!==id));
    if(!miss&&!collapsing.current&&follow()){
     addDamage(target,'splat',1,false,false);
+    react('angry',1450);
     if(sound)playPoopSound('hit',sound.audio,sound.output);
    }
   }}]);
  }
  function attack(target:Target){
-  if(weapon.id==='hand')return;
   if(weapon.id==='poop'){throwPoop(target);return;}
   const id=++sequence.current,kind=weapon.id;
   const sound=rangeAudio();
@@ -423,12 +458,11 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
  function aim(event:PointerEvent<HTMLDivElement>){
   if(event.button!==0)return;
   const target=at(event.clientX,event.clientY);if(!target)return;
-  if(weapon.id==='hand'){physics.grab(event,target.layer,target.x,target.y);getSoundContext();}else attack(target);
+  attack(target);
  }
  const decals:Partial<Record<AvatarLayer,ReactNode[]>>={};
  for(const damage of damages)(decals[damage.layer]??=[]).push(<DamageMark key={damage.id} damage={damage}/>);
- const holding=weapon.id==='hand'&&physics.motion==='held';
- const weaponPosition=holding?{left:'var(--range-grip-x, 50%)',top:'var(--range-grip-y, 58%)'}:swing&&{
+ const weaponPosition=swing&&{
   left:`${swing.target.aimX??swing.target.x}%`,top:`${(swing.target.aimY??swing.target.y)/104*100}%`,
  };
  return <section className="range-screen" aria-label="Полигон">
@@ -440,7 +474,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
    <RangeTrapPanel active={traps.active} prepare={kind=>{
     const recordings=kind==='spikes'?['spikes-first','spikes-repeat'] as const:kind==='weight'?['weight-fall','weight-impact'] as const:[timedTrapRecordings[kind]];
     for(const recording of recordings)void prepareTrapRecording(recording).catch(()=>{});
-   }} poopSelected={weapon.id==='poop'} selectPoop={()=>selectWeapon(poopWeaponIndex)} activate={kind=>{
+   }} activate={kind=>{
     if(!traps.start(kind))return;
     const sound=rangeAudio();
     if(sound&&kind!=='spikes'){
@@ -452,10 +486,10 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
    {reaction&&<span className="range-reaction" key={`label-${reaction.id}`}>{reactions[reaction.part].text}</span>}
    <div ref={actor} className={`range-actor range-motion-${physics.motion}`} onPointerDown={aim} onPointerMove={physics.dragMove} onPointerUp={event=>physics.release(event)} onPointerCancel={event=>physics.release(event,true)} onLostPointerCapture={event=>physics.release(event,true)}>
     <div ref={rig} className={`range-avatar-rig ${spawning?'range-spawn':''} ${growing.map(p=>'range-grow-'+p).join(' ')} ${Array.from(health.detached).map(p=>'range-cut-'+p).join(' ' )}`} style={{transform:`rotate(${physics.tilt}deg) scale(${physics.squeezeAxis==='horizontal'?1+physics.squash:1-physics.squash*.65},${physics.squeezeAxis==='vertical'?1+physics.squash:1-physics.squash*.65})`}}>
-     <PixelAvatar rangeFaces outfit={outfit} wetness={wetness} pose="range" state={emotion} hit={reaction?.part} decals={decals} joints={physics.joints}/>
+     <PixelAvatar rangeFaces outfit={outfit} wetness={wetness} pose="range" state={poopReaction?.face??emotion} hit={reaction?.part} decals={decals} joints={physics.joints}/>
     </div>
-    {weapon.id!=='poop'&&weaponPosition&&<div key={swing?.id??'hand'} className="range-floating-weapon" data-weapon={weapon.id} style={weaponPosition} aria-hidden="true">
-     <span className={holding?'range-weapon-art':`range-weapon-art range-attack-${weapon.id}`}>
+    {weapon.id!=='poop'&&weaponPosition&&<div key={swing?.id} className="range-floating-weapon" data-weapon={weapon.id} style={weaponPosition} aria-hidden="true">
+     <span className={`range-weapon-art range-attack-${weapon.id}`} >
       <WeaponArt weapon={weapon.id} firing={weapon.id==='pistol'}/>
      </span>
     </div>}
@@ -469,7 +503,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
    <RangeBursts bursts={bursts}/>
    <div className="range-selector" role="group" aria-label="Выбор оружия">
     <button type="button" aria-label="Предыдущее оружие" onClick={()=>selectWeapon((selected+weapons.length-1)%weapons.length)}>‹</button>
-    <button className="range-keyboard-attack" type="button" disabled={weapon.id==='hand'} onClick={()=>attack({x:50,y:60,layer:'torso',bodyPart:'belly'})} aria-label={`${weapon.action} в центр туловища`}>{weapon.name}</button>
+    <button className="range-keyboard-attack" type="button" onClick={()=>attack({x:50,y:60,layer:'torso',bodyPart:'belly'})} aria-label={`${weapon.action} в центр туловища`}>{weapon.name}</button>
     <button type="button" aria-label="Следующее оружие" onClick={()=>selectWeapon((selected+1)%weapons.length)}>›</button>
    </div>
   </div>

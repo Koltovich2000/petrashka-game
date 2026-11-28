@@ -1,3 +1,4 @@
+import {displayMoney,storedMoney,moneyScale} from './money';
 import {useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {adminLabels,statKeys,type PlayerStat,type AdminField,type AdminGift,type AdminJournalEntry,type AdminValues,type PlayerDetails,type PlayerSummary} from './adminTypes';
 import {rubles} from './economy';
@@ -26,6 +27,8 @@ const errors:Record<string,string>={
  player_not_found:'Игрок не найден.',gift_not_found:'Подарок уже убран со стенда.',balance_limit:'Сумма превышает допустимый баланс.',
  player_state_changed:'Состояние игрока изменилось. Обнови его карточку.',operation_reused:'Запрос уже обработан с другими данными. Обнови карточку.',
  poll_closed:'Голосование уже завершилось или удалено. Обнови результаты.',
+ notifications_not_configured:'Настрой TELEGRAM_BOT_TOKEN и TELEGRAM_MINI_APP_URL в Amvera.',
+ broadcast_conflict:'Этот запрос рассылки уже использован. Обнови панель.',
  invalid_world_command:'Проверь вопрос, разные варианты ответов и время голосования.',
  poll_already_running:'Сначала дождись окончания текущего голосования.',
  stat_limit:'Значение слишком велико. Уменьши число пунктов.',
@@ -172,7 +175,7 @@ function PlayerForm({player,changePlayer,onSave,reload}:{player:PlayerDetails;ch
   });
  }
 
- const values=Object.fromEntries(fields.filter(field=>draft[field]!==undefined).map(field=>[field,Number(draft[field])]));
+ const values=Object.fromEntries(fields.filter(field=>draft[field]!==undefined).map(field=>[field,field==='balance'?storedMoney(Number(draft[field])):Number(draft[field])]));
  return <>
   <h3 dir="auto">{player.name||`Игрок ${player.id}`}</h3>
   <p className="admin-muted">ID {player.id} · Ур. {player.level}{player.hospitalized&&' · В больнице'}{!player.introCompleted&&' · Во вступлении'}</p>
@@ -180,16 +183,16 @@ function PlayerForm({player,changePlayer,onSave,reload}:{player:PlayerDetails;ch
    <div className="admin-stat-grid">{fields.map(field=>{
     const economy=field==='balance'||field==='xp';
     return <label key={field}>{adminLabels[field]}{field==='balance'?' (₽)':field==='xp'?' (XP)':' (%)'}
-     <input type="number" inputMode="numeric" required min={0} step={1} max={Number.MAX_SAFE_INTEGER}
+     <input type="number" inputMode="numeric" required min={0} step={field==='balance'?moneyScale:1} max={Number.MAX_SAFE_INTEGER}
       disabled={mutation.busy||(!economy&&field==='health'&&player.hospitalized)}
-      value={draft[field]??Math.floor(player.values[field])} onChange={event=>setDraft({...draft,[field]:event.target.value})}/>
+      value={draft[field]??Math.floor(field==='balance'?displayMoney(player.values[field]):player.values[field])} onChange={event=>setDraft({...draft,[field]:event.target.value})}/>
     </label>;
    })}</div>
    <small>Значение выше 100 повышает личный максимум характеристики.</small>
    <button type="submit" disabled={mutation.busy||!Object.keys(draft).length}>Сохранить параметры</button>
   </form>
-  <form className="admin-credit" onSubmit={event=>submit(event,{kind:'credit',amount:Number(amount)})}>
-   <label>Сумма в ₽<input type="number" inputMode="numeric" required value={amount} min={1} max={Number.MAX_SAFE_INTEGER}
+  <form className="admin-credit" onSubmit={event=>submit(event,{kind:'credit',amount:storedMoney(Number(amount))})}>
+   <label>Сумма в ₽<input type="number" inputMode="numeric" required value={amount} min={moneyScale} step={moneyScale} max={Number.MAX_SAFE_INTEGER}
     disabled={mutation.busy} onChange={event=>setAmount(event.target.value)}/></label>
    <button type="submit" className="gold-button" disabled={mutation.busy||!amount}>Начислить рубли</button>
   </form>

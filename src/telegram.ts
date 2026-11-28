@@ -4,6 +4,7 @@ interface WebApp {
  initData: string;
  ready(): void;
  expand(): void;
+ close?(): void;
  isVersionAtLeast(version: string): boolean;
  setHeaderColor(color: string): void;
  setBackgroundColor(color: string): void;
@@ -34,6 +35,12 @@ export function initTelegram() {
  if (telegram.isVersionAtLeast('6.9')) telegram.setHeaderColor('#211e30');
  if (telegram.isVersionAtLeast('6.1')) telegram.setBackgroundColor('#211e30');
  if (telegram.isVersionAtLeast('7.7')) telegram.disableVerticalSwipes?.();
+}
+
+export function closeTelegramApp(){
+ if(!inTelegram||!telegram?.close)return false;
+ telegram.close();
+ return true;
 }
 
 export function onTelegramLifecycle(activate: () => void, deactivate: () => void) {

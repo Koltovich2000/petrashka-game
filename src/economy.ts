@@ -4,7 +4,7 @@ import {TUTORIAL,xpProgress} from './balance';
 export type Economy={balance:number;xp:number};
 export const newEconomy=():Economy=>({balance:500,xp:0});
 export const playerLevel=(xp:number)=>xpProgress(xp).level;
-export const rubles=(n:number)=>`${new Intl.NumberFormat('ru-RU').format(n)} ₽`;
+export {rubles} from './money';
 export function parseEconomy(value:unknown):Economy{
  const base=newEconomy();
  if(!value||typeof value!=='object')return base;

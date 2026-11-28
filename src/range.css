@@ -3,8 +3,8 @@
 .range-stage{position:relative;isolation:isolate;overflow:hidden;border:1px solid #75618f;border-radius:18px;background:#211c35;flex:1 0 0;min-height:160px;container-type:size}
 .range-backdrop{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .range-boundaries{
- position:absolute;inset:0 var(--range-wall-inset) var(--range-floor-inset);pointer-events:none;
- border:1px solid #a68fc080;border-top:0;box-shadow:inset 0 -5px 10px -8px #d6befc
+ position:absolute;inset:0 0 var(--range-floor-inset);pointer-events:none;
+ border-bottom:1px solid #a68fc080;box-shadow:inset 0 -5px 10px -8px #d6befc
 }
 .range-contact{
  position:absolute;z-index:1;pointer-events:none;left:var(--contact-x);bottom:var(--range-floor-inset);
@@ -12,10 +12,10 @@
  animation:range-contact .24s ease-out both
 }
 .range-contact:is([data-side=left],[data-side=right]){width:10px;height:clamp(34px,13cqw,75px);top:var(--contact-y);bottom:auto;translate:-50% -50%}
-.range-contact[data-side=left]{left:var(--range-wall-inset)}
-.range-contact[data-side=right]{left:calc(100% - var(--range-wall-inset))}
+.range-contact[data-side=left]{left:0}
+.range-contact[data-side=right]{left:100%}
 @keyframes range-contact{from{opacity:1}to{opacity:0}}
-.range-actor{--range-actor-width:min(94cqw,48cqh,416px);position:absolute;z-index:2;left:50%;bottom:calc(var(--range-floor-inset) - .02 * var(--range-actor-width));height:auto;width:var(--range-actor-width);aspect-ratio:100/104;transform:translateX(-50%);pointer-events:none;touch-action:none;user-select:none;cursor:crosshair}
+.range-actor{--range-actor-width:min(57cqw,48cqh,416px);position:absolute;z-index:2;left:50%;bottom:calc(var(--range-floor-inset) - .02 * var(--range-actor-width));height:auto;width:var(--range-actor-width);aspect-ratio:100/104;transform:translateX(-50%);pointer-events:none;touch-action:none;user-select:none;cursor:crosshair}
 .range-actor::after{content:'';position:absolute;z-index:-1;bottom:0;left:24%;right:24%;height:4%;border-radius:50%;background:#100d26b0;filter:blur(5px)}
 .range-motion-held::after,.range-motion-flying::after,.range-motion-returning::after{opacity:0}
 .range-reaction{position:absolute;z-index:4;left:50%;top:3%;width:max-content;max-width:82%;transform:translateX(-50%);background:#211b37dd;color:#fce7cf;padding:5px 9px;border:1px solid #8c719c;border-radius:9px;font-size:12px;text-align:center;pointer-events:none}
@@ -43,7 +43,8 @@
 .range-avatar-rig{width:100%;height:100%;transform-origin:50% 66%;will-change:transform}
 .range-avatar-rig>.pixel-avatar{display:block;width:100%;height:100%;pointer-events:none;overflow:visible}
 .range-avatar-rig [data-avatar-layer]{pointer-events:visiblePainted}
-.range-actor .arm,.range-actor .leg,.range-actor .avatar-head{transition:transform .12s ease-out}
+/* Joint springs already smooth poses. CSS interpolation would move collision geometry after it was confined. */
+.range-actor .arm,.range-actor .leg,.range-actor .avatar-head{transition:none}
 .range-motion-held .arm,.range-motion-held .leg,.range-motion-held .avatar-head,
 .range-motion-flying .arm,.range-motion-flying .leg,.range-motion-flying .avatar-head{transition:none}
 @media(prefers-reduced-motion:reduce){.range-actor .arm,.range-actor .leg,.range-actor .avatar-head{transition:none}}
@@ -68,7 +69,8 @@
 .range-old-fade{opacity:0;transition:opacity .2s}
 @media(prefers-reduced-motion:reduce){.range-spawn{animation-duration:.01s}}
 @media(max-width:600px){
- .range-actor{--range-actor-width:min(86cqw,50cqh,272px)}
+ .modern .game-page[data-screen=range]{padding-inline:var(--app-safe-left) var(--app-safe-right)}
+ .range-actor{--range-actor-width:min(57cqw,50cqh,272px)}
 }
 
 .range-trap-panel{

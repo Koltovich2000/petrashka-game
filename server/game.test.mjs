@@ -58,12 +58,12 @@ test('the game API authenticates players, applies server time, and commits billi
  assert.equal((await request('123',{kind:'sync'},{},'forged')).code,401);
  let result=await request('123',{kind:'sync'},{now:origin+100*hour});
  assert.equal(result.state.hospital.startedAt,origin);
- assert.equal(result.state.hospital.cost,0);
+ assert.equal(result.state.hospital.cost,100);
 
  now+=3*hour;
  const simultaneous=await Promise.all([request('123',{kind:'sync'}),request('123',{kind:'sync'})]);
  for(const {state} of simultaneous){
-  assert.equal(state.hospital.cost,300);
+  assert.equal(state.hospital.cost,400);
   assert.equal(state.hospital.balanceSpent,0);
   assert.equal(state.hospital.sales.length,0);
   assert.equal(state.closet.outfit.top,1);
@@ -76,15 +76,15 @@ test('the game API authenticates players, applies server time, and commits billi
  result=await request('123',{kind:'admin',values:{balance:99999}});
  assert.equal(result.code,403);
  assert.equal((await request('123',{kind:'sync'})).state.economy.balance,100);
- const settle={kind:'discharge',startedAt:origin,cost:300,balance:100};
+ const settle={kind:'discharge',startedAt:origin,cost:400,balance:100};
  const stale=await request('123',{...settle,cost:200});
- assert.equal(stale.state.hospital.cost,300);
+ assert.equal(stale.state.hospital.cost,400);
  const repeats=await Promise.all([request('123',settle),request('123',settle)]);
  assert.ok(repeats.every(({state})=>state.hospital===null&&state.health===50&&state.economy.balance===0&&state.medicalDebt===0));
  const stored=new DatabaseSync(databasePath);
  const history=stored.prepare("SELECT details FROM petrashka_medical_history WHERE player_id='123' ORDER BY rowid").all().map(row=>JSON.parse(row.details));
- assert.deepEqual(history.map(event=>event.type),['admit','bill','sale','discharge']);
- assert.equal(history.at(-1).writtenOff,80);
+ assert.deepEqual(history.map(event=>event.type),['admit','bill','bill','sale','discharge']);
+ assert.equal(history.at(-1).writtenOff,180);
  stored.close();
 });
 
@@ -130,9 +130,9 @@ test('a hospital Stars payment is bound to the payer and stay, survives restart 
  assert.equal((await update(checkout(123,payload))).data.ok,true);
  assert.equal((await update(checkout(123,payload))).data.ok,true);
  assert.equal((await update(checkout(123,payload,'query-2'))).data.ok,false);
- let current=(await game(123,{kind:'discharge',startedAt:origin,cost:2400,balance:150})).data;
+ let current=(await game(123,{kind:'discharge',startedAt:origin,cost:2500,balance:150})).data;
  assert.equal(current.hospitalPaymentPending,true);
- assert.equal(current.state.hospital.cost,2400);
+ assert.equal(current.state.hospital.cost,2500);
  assert.equal(current.state.hospitalInvoice,undefined);
 
  server.emit('close');
@@ -150,7 +150,7 @@ test('a hospital Stars payment is bound to the payer and stay, survives restart 
 
  assert.equal((await update(checkout(456,secondPayload,'other-query'))).data.ok,true);
  now+=4*60_000;
- const paidWithRubles=(await game(456,{kind:'discharge',startedAt:origin,cost:2400,balance:150})).data.state;
+ const paidWithRubles=(await game(456,{kind:'discharge',startedAt:origin,cost:2500,balance:150})).data.state;
  assert.equal(paidWithRubles.hospital,null);
  assert.equal(paidWithRubles.economy.balance,0);
  assert.equal(paidWithRubles.closet.outfit.top,0);
@@ -212,7 +212,7 @@ test('hospital discharge requires three distinct Adsun confirmations for the act
  server=createAppServer(options);
  const current=(await game()).data;
  assert.equal(current.hospitalAds.watched,1);
- assert.equal(current.state.hospital.cost,2400);
+ assert.equal(current.state.hospital.cost,2500);
  assert.equal(current.state.hospitalAdProgress,undefined);
  assert.equal(current.state.lastHospitalAdReward,undefined);
 
@@ -250,6 +250,41 @@ test('hospital discharge requires three distinct Adsun confirmations for the act
  assert.equal(history.at(-1).method,'ads');
  assert.equal(db.prepare("SELECT id FROM petrashka_players WHERE id='999'").get(),undefined);
  db.close();
+});
+
+test('rewarded discharge is available immediately with the first hour charged',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-hospital-zero-debt-'));
+ let now=Date.now();
+ const botToken='hospital-zero-debt-test-token';
+ const blockId='50001',secret='hospital_ads_test_secret_123456789';
+ const databasePath=join(directory,'game.sqlite');
+ const store=await openGameStore(databasePath);
+ const before={...fresh(now),health:0,economy:{balance:150,xp:0}};
+ await store.change('123',()=>({state:before,events:[]}));
+ await store.close();
+ const server=createAppServer({botToken,game:{databasePath,databaseUrl:'',clock:()=>now,
+  hospitalAdBlockId:blockId,hospitalAdRewardSecret:secret}});
+ t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
+ const game=(command={kind:'sync'})=>appRequest(server,'/api/game',{location:'room',command},
+  {authorization:'Bearer '+issueGameSession('123',botToken,now)});
+ const admitted=(await game()).data;
+ assert.equal(admitted.state.hospital.cost,100);
+ assert.deepEqual(admitted.hospitalAds,{blockId,watched:0,pending:false});
+ for(let watched=1;watched<=3;watched++){
+  assert.ok((await game({kind:'hospitalAdStart',startedAt:admitted.state.hospital.startedAt})).data.hospitalAdAttempt);
+  now+=15_000;
+  const query=new URLSearchParams({key:secret,block:blockId,userid:'123',timestamp:String(Math.floor(now/1000))});
+  assert.equal((await appRequest(server,'/api/hospital/ad-reward?'+query)).status,200);
+  const current=(await game()).data;
+  if(watched<3){
+   assert.equal(current.state.hospital.cost,100);
+   assert.equal(current.hospitalAds.watched,watched);
+  }else{
+   assert.equal(current.state.hospital,null);
+   assert.equal(current.hospitalAds,undefined);
+   assert.deepEqual(current.state.economy,before.economy);
+  }
+ }
 });
 
 test('admin directory upgrades existing profiles and applies only authorized, idempotent changes',async t=>{
@@ -569,4 +604,29 @@ test('admin zero health bypasses hospital protection through player edit and bul
  await api.adjustPlayers('111',randomUUID(),{delta:-100,fields:['health']});
  const player=await api.player('333');
  assert.equal(player.values.health,0);assert.equal(player.hospitalized,true);
+});
+
+test('admin broadcast is authorized and polls support twelve distinct choices',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-admin-broadcast-'));
+ const botToken='broadcast-test-token',now=Date.now();
+ const server=createAppServer({botToken,adminIds:'123',game:{databasePath:join(directory,'game.sqlite'),databaseUrl:'',clock:()=>now,
+  notificationOptions:{appUrl:'https://t.me/test_bot/play',fetchApi:async()=>{throw new Error('No live sends');}}}});
+ t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
+ const call=(body,id='123')=>appRequest(server,'/api/admin/world',body,{authorization:'Bearer '+issueGameSession(id,botToken,now)});
+ const message={kind:'broadcast',id:randomUUID(),text:'Новости игры'};
+ assert.equal((await call(message,'456')).status,403);
+ assert.equal((await call({...message,text:' '})).status,400);
+ assert.equal((await call(message)).status,200);
+ assert.equal((await call(message)).status,200);
+ const options=Array.from({length:12},(_,i)=>`Ответ ${i+1}`);
+ const poll={kind:'poll',id:randomUUID(),question:'Выбирай',options,minutes:10};
+ assert.equal((await call({...poll,options:[...options,'Лишний']})).status,400);
+ const created=await call(poll);
+ assert.equal(created.status,200);
+ assert.deepEqual(created.data.poll.options,options);
+ const vote=await appRequest(server,'/api/game',{location:'room',command:{kind:'vote',pollId:poll.id,choice:11}},
+  {authorization:'Bearer '+issueGameSession('456',botToken,now)});
+ assert.equal(vote.status,200);
+ assert.equal(vote.data.world.poll.choice,11);
+ assert.equal(vote.data.world.poll.counts[11],1);
 });

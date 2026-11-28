@@ -1,20 +1,26 @@
-import {useEffect,useRef,useState} from 'react';
+import {useRef,useState} from 'react';
 import {rubles} from './economy';
 import type {Game} from './game';
 import {hospitalQuote,hospitalRules,type Hospital} from './hospital';
 import {PixelAvatar} from './PixelAvatar';
 import {defaultOutfit} from './wardrobe';
 import {hospitalAdController,type HospitalAds} from './hospitalAds';
+import {closeTelegramApp} from './telegram';
 import './hospital.css';
 
 function HospitalScene(){
- return <svg viewBox="0 0 640 326" role="img" aria-label="Петрашка на больничной койке. Рядом врач и монитор сердцебиения" className="hospital-art">
+ return <svg viewBox="0 52 640 235" role="img" aria-label="Петрашка на больничной койке. Рядом врач и монитор сердцебиения" className="hospital-art">
   <path fill="#252f50" d="M0 0H640V326H0z"/><path fill="#17223a" d="M0 246H640V326H0z"/>
   <path fill="#34466a" d="M0 42H640V50H0zM0 179H640V186H0zM0 238H640V246H0z"/>
+  <path fill="#a2b8ed" opacity=".13" d="M280 84H358L426 266H205Z"/>
+  <path fill="#252f50" stroke="#141c32" strokeWidth="5" d="M316 52H324V67H341Q355 67 362 83H279Q285 67 299 67H316Z"/>
+  <path d="M285 83H356" stroke="#e0ebff" strokeWidth="6" strokeLinecap="round"/>
   <path fill="#768baf" stroke="#121e35" strokeWidth="6" d="M42 69H183V151H42z"/>
   <path fill="#c3d9eb" d="M52 79H173V140H52z"/><path stroke="#6d86ae" strokeWidth="6" d="M112 79V140M52 111H173"/>
   <path fill="#101827" stroke="#7294b9" strokeWidth="5" d="M417 71H553V137H417z"/>
   <path fill="#5a7797" d="M480 140H490V202H480zM456 202H514V211H456z"/>
+  <path fill="#394b6d" stroke="#141c32" strokeWidth="5" d="M443 211H530V282H443Z"/>
+  <path stroke="#879fca" strokeWidth="5" d="M453 227H520M453 248H520"/>
   <path className="hospital-pulse" fill="none" stroke="#8dffbb" strokeWidth="3" d="M427 107H455L463 98L470 115L480 82L491 122L499 107H543"/>
   <g stroke="#20243f" strokeWidth="5" strokeLinejoin="round">
    <path fill="#d5e0ee" d="M349 202L365 171H406L425 199L419 245H357z"/>
@@ -35,8 +41,36 @@ function HospitalScene(){
  </svg>;
 }
 
+function HospitalIcon({name}:{name:'hospital'|'cross'|'bed'|'coins'|'wallet'|'video'}){
+ return <svg viewBox="0 0 32 32" aria-hidden="true" className={'hospital-icon hospital-icon-'+name}>
+  {name==='hospital'&&<>
+   <path d="M2 29V14H9V7H13V3H19V7H23V14H30V29Z" fill="#769ace" stroke="#252d56" strokeWidth="2"/>
+   <path d="M5 18h3m16 0h3M5 24h3m16 0h3M14 28v-6h4v6" fill="none" stroke="#d3edff" strokeWidth="3"/>
+   <path d="M16 7v11m-5-5.5h10" stroke="#fa8e9a" strokeWidth="3"/>
+  </>}
+  {name==='cross'&&<path d="M12 3h8v9h9v8h-9v9h-8v-9H3v-8h9z" fill="#fa818e" stroke="#392b49" strokeWidth="2"/>}
+  {name==='bed'&&<>
+   <path d="M4 25V9m24 16V16M4 23h24" stroke="#c5dbff" strokeWidth="3" strokeLinecap="round"/>
+   <path d="M6 13q0-3 4-3t4 3v4H6z" fill="#edf3ff"/>
+   <path d="M13 15h13v6H6v-4h7z" fill="#81b7e9"/>
+  </>}
+  {name==='coins'&&<g fill="#ffc463" stroke="#47321f" strokeWidth="1.8">
+   <path d="M12 8h15v11c0 5-15 5-15 0z"/><ellipse cx="19.5" cy="8" rx="7.5" ry="4"/>
+   <path d="M12 13c0 5 15 5 15 0M4 19h16v6c0 5-16 5-16 0z"/><ellipse cx="12" cy="19" rx="8" ry="4"/>
+  </g>}
+  {name==='wallet'&&<>
+   <rect x="3" y="7" width="25" height="20" rx="4" fill="#86b4da" stroke="#c9e6ff" strokeWidth="2"/>
+   <path d="M20 14h9v8h-9a4 4 0 0 1 0-8z" fill="#485678"/><circle cx="21" cy="18" r="1.5" fill="#f3f4ff"/>
+  </>}
+  {name==='video'&&<>
+   <rect x="3" y="7" width="26" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="2"/>
+   <path d="m13 11 8 5-8 5zM7 10h2v3H7zm0 8h2v3H7zm16-8h2v3h-2zm0 8h2v3h-2z" fill="currentColor"/>
+  </>}
+ </svg>;
+}
+
 function durationLabel(ms:number){
- const minutes=Math.floor(ms/60_000);
+ const minutes=Math.max(0,Math.floor(ms/60_000));
  const days=Math.floor(minutes/1440);
  const hours=Math.floor(minutes/60)%24;
  return [days>0&&days+' д.',hours>0&&hours+' ч.',minutes%60+' мин.'].filter(Boolean).join(' ');
@@ -50,12 +84,12 @@ export function HospitalScreen({game,hospital,error,paymentPending,ads,onPayDebt
  onCancelAd:(attempt:string)=>Promise<void>;
  onSync:()=>Promise<unknown>;
 }){
- const dialog=useRef<HTMLDialogElement>(null);
  const inProgress=useRef(false);
  const [busy,setBusy]=useState(false);
+ const [collapsed,setCollapsed]=useState(false);
  const [message,setMessage]=useState('');
  const quote=hospitalQuote(game,hospital);
- useEffect(()=>{const modal=dialog.current;if(modal&&!modal.open)modal.showModal();},[]);
+ const remaining=Math.max(0,hospitalRules.ads-(ads?.watched??0));
 
  async function payDebt(){
   if(inProgress.current||paymentPending)return;
@@ -73,15 +107,11 @@ export function HospitalScreen({game,hospital,error,paymentPending,ads,onPayDebt
   let attempt:string|undefined;
   try{
    const controller=await hospitalAdController(ads.blockId);
-   if(!dialog.current)return;
    attempt=await onStartAd(hospital.startedAt);
    if(!attempt){
     setMessage('Не удалось начать просмотр. Попробуй ещё раз.');
     return;
    }
-   const modal=dialog.current;
-   if(!modal)return;
-   modal.close();
    const result=await controller.show();
    if(!result.done||result.error){
     await onCancelAd(attempt);
@@ -91,26 +121,39 @@ export function HospitalScreen({game,hospital,error,paymentPending,ads,onPayDebt
    if(attempt)await onCancelAd(attempt);
    setMessage('Реклама сейчас недоступна. Попробуй позже.');
   }finally{
-   const modal=dialog.current;
-   if(modal?.isConnected&&!modal.open)modal.showModal();
    inProgress.current=false;setBusy(false);
   }
  }
 
- return <main className="app hospital-screen">
-  <h1>Больница</h1>
+ return <main className="app hospital-screen" aria-label="Больница">
+  <div className="hospital-toolbar">
+   <HospitalIcon name="hospital"/>
+   <button type="button" className="hospital-close" disabled={busy} onClick={()=>{
+    if(collapsed)setCollapsed(false);
+    else if(!closeTelegramApp())setCollapsed(true);
+   }}>{collapsed?'Открыть выписку':<><span aria-hidden="true">×</span> Закрыть</>}</button>
+  </div>
   <HospitalScene/>
-  <dialog ref={dialog} className="hospital-dialog" aria-labelledby="hospital-title" onCancel={event=>event.preventDefault()}>
-   <h2 id="hospital-title">Выписка Петрашки</h2>
-   <p>Лечение стоит {rubles(hospitalRules.rate)} за полный час. Выбери способ выписки.</p>
+  {!collapsed&&<section className="hospital-card" aria-labelledby="hospital-title">
+   <div className="hospital-card-emblem"><HospitalIcon name="cross"/></div>
+   <div className="hospital-card-heading">
+    <h1 id="hospital-title">Выписка Петрашки</h1>
+    <p>Первый час — {rubles(hospitalRules.rate)} сразу.<br/>Далее по {rubles(hospitalRules.rate)} каждый час.</p>
+   </div>
    <dl className="hospital-totals">
-    <div><dt>В больнице</dt><dd>{durationLabel(game.updated-hospital.startedAt)}</dd></div>
-    {hospital.cost!==quote.due&&<div><dt>Стоимость лечения</dt><dd>{rubles(hospital.cost)}</dd></div>}
-    <div><dt>Долг к оплате</dt><dd className="medical-cost">{rubles(quote.due)}</dd></div>
-    <div><dt>Баланс сейчас</dt><dd>{rubles(game.economy.balance)}</dd></div>
-    <div><dt>Спишется с баланса за лечение</dt><dd>{rubles(quote.cash)}</dd></div>
-    <div><dt>Баланс после оплаты долга</dt><dd>{rubles(quote.balanceAfter)}</dd></div>
+    <div><HospitalIcon name="bed"/><div><dt>В больнице</dt><dd>{durationLabel(game.updated-hospital.startedAt)}</dd></div></div>
+    <div><HospitalIcon name="coins"/><div><dt>Долг к оплате</dt><dd className="medical-cost">{rubles(quote.due)}</dd></div></div>
    </dl>
+   <dl className="hospital-wallet">
+    <div><HospitalIcon name="wallet"/><dt>Баланс сейчас</dt><dd>{rubles(game.economy.balance)}</dd></div>
+   </dl>
+   {quote.due>0&&<details className="hospital-details">
+    <summary>Что спишется при выписке</summary>
+    <dl>
+     {hospital.cost!==quote.due&&<div><dt>Стоимость лечения</dt><dd>{rubles(hospital.cost)}</dd></div>}
+     <div><dt>Спишется с баланса</dt><dd>{rubles(quote.cash)}</dd></div>
+     <div><dt>Баланс после оплаты</dt><dd>{rubles(quote.balanceAfter)}</dd></div>
+    </dl>
    {quote.sales.length>0&&<section aria-labelledby="hospital-sales-title">
     <h3 id="hospital-sales-title">Вещи, которые продадутся при оплате долга</h3>
     <ul className="hospital-sales">{quote.sales.map(item=><li key={item.kind==='clothing'?item.category+item.index:item.id}>
@@ -118,21 +161,24 @@ export function HospitalScreen({game,hospital,error,paymentPending,ads,onPayDebt
     </li>)}</ul>
    </section>}
    {quote.writtenOff>0&&<p>При оплате долга остаток в {rubles(quote.writtenOff)} спишется после выписки.</p>}
+   </details>}
    {(hospital.balanceSpent>0||hospital.sales.length>0)&&<p>
     Ранее списано {rubles(hospital.balanceSpent)}{hospital.sales.length>0&&' и продано: '+hospital.sales.map(item=>item.name).join(', ')}.
     Выписка без потерь вернёт эти деньги и вещи.
    </p>}
-   {hospital.cost>0&&<p>Посмотри {hospitalRules.ads} рекламы, чтобы выписаться и сохранить баланс и вещи.</p>}
-   {!ads&&hospital.cost>0&&<p className="muted">Реклама пока недоступна.</p>}
    {paymentPending&&<p role="status">Ждём подтверждение предыдущей оплаты от Telegram.</p>}
    {ads?.pending&&!busy&&!paymentPending&&<p role="status">Ждём подтверждение просмотра. Если оно не придёт, попробуй ещё раз, когда кнопка станет доступна.</p>}
    {message&&!paymentPending&&!ads?.pending&&<p role="status">{message}</p>}
    {error&&<p role="alert">{error}</p>}
    <div className="hospital-actions">
-    <button type="button" className="hospital-next" disabled={busy||paymentPending} onClick={()=>void payDebt()}>Оплатить долг</button>
-    {hospital.cost>0&&<button type="button" className="hospital-ad" disabled={busy||paymentPending||!ads||ads.pending}
-     onClick={()=>void watchAd()}>Смотреть рекламу · {ads?.watched??0}/{hospitalRules.ads}</button>}
+    <button type="button" className="hospital-next" disabled={busy||paymentPending} onClick={()=>void payDebt()}><HospitalIcon name="coins"/>Оплатить долг</button>
+    <button type="button" className="hospital-ad" disabled={busy||paymentPending||!ads||ads.pending}
+     aria-label={`Смотреть рекламу. Осталось просмотров: ${remaining}`} aria-describedby="hospital-ad-help"
+     onClick={()=>void watchAd()}><HospitalIcon name="video"/>{remaining}</button>
    </div>
-  </dialog>
+   <p className="hospital-ad-help" id="hospital-ad-help" role="status">
+    {ads?`Выписка без потерь за рекламу · ${ads.watched}/${hospitalRules.ads} просмотрено`:'Реклама сейчас недоступна. Можно выписаться за игровые рубли.'}
+   </p>
+  </section>}
  </main>;
 }

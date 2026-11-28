@@ -24,6 +24,7 @@ import type { Outfit } from './wardrobe';
 import {hairWetness} from './hair';
 import { advanceHeadStroke, bodyPart, reactions, type HeadStroke, type Hit } from './body';
 import { sound, unlockSound, muteSound, isSoundMuted } from './sound';
+import {playSleepLoop} from './sleepSound';
 import {playHitSound,prepareHitSound,stopHitSound} from './hitSound';
 import {playRoomSound,prepareRoomSound} from './roomSoundEffects';
 import { haptic } from './telegram';
@@ -77,6 +78,7 @@ export function Room(p:Props){
  const [hit,setHit]=useState<Hit>('head');
  const [bathArrived,setBathArrived]=useState<string|null>(null);
  const [dumbbellClock,setDumbbellClock]=useState<{id:string;elapsed:number}|null>(null);
+ const [approachDone,setApproachDone]=useState<string|null>(null);
  const [toiletClock,setToiletClock]=useState<{id:string;elapsed:number}|null>(null);
  const [sleepWalking,setSleepWalking]=useState(false);
  const wasSleeping=useRef(p.sleeping);
@@ -198,6 +200,17 @@ export function Room(p:Props){
 
  const activeAction=p.game.roomAction;
  const actionKind=activeAction?.kind;
+ // Finish ordinary walking on the same clock as the 1.2s CSS movement,
+ // independently of the three-second server sync interval.
+ const approachId=activeAction?.id;
+ const approachStarted=activeAction?.started;
+ useLayoutEffect(()=>{
+  if(approachId===undefined||approachStarted===undefined||!p.active)return;
+  const remaining=Math.max(0,1200-(props.current.game.updated-approachStarted));
+  if(remaining===0){setApproachDone(approachId);return;}
+  const timer=window.setTimeout(()=>setApproachDone(approachId),remaining);
+  return()=>window.clearTimeout(timer);
+ },[approachId,approachStarted,p.active]);
  const toiletAction=location==='bathroom'&&actionKind==='toilet'?activeAction:null;
  const toiletId=toiletAction?.id,toiletStarted=toiletAction?.started;
  useLayoutEffect(()=>{
@@ -245,6 +258,9 @@ export function Room(p:Props){
   return()=>window.clearTimeout(timer);
  },[bathAction,p.active,location]);
  const asleep=p.sleeping&&!sleepWalking;
+ useEffect(()=>{
+  if(asleep&&p.active)return playSleepLoop();
+ },[asleep,p.active]);
  const sceneWalking=bathWalking||doorWalking||sleepWalking||dumbbellPhase==='approach';
  const {restUntil,updated}=p.game;
  const energyLimit=statLimit(p.game,'energy');
@@ -259,7 +275,7 @@ export function Room(p:Props){
  const toiletPhase:ToiletPhase|null=toiletAction?(toiletElapsed<toiletWalkMs?'approach':toiletElapsed<toiletUseAt?'open':'use'):null;
  const toiletOnFloor=toiletPhase!==null;
  const cleaning=actionKind==='clean';
- const approaching=toiletPhase?toiletPhase==='approach':bathAction?bathWalking:activeAction&&actionKind!=='dumbbells'&&elapsed<(cleaning?650:1500);
+ const approaching=toiletPhase?toiletPhase==='approach':bathAction?bathWalking:activeAction&&actionKind!=='dumbbells'&&approachDone!==activeAction.id&&elapsed<1200;
  const scrubbing=cleaning&&!approaching;
  const cleanupReason=activityReason(p.game,'clean',location);
  const dogMesses=(p.game.dogCare?.messes??[]).filter(mess=>mess.location===location);

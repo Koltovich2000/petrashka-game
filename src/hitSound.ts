@@ -1,4 +1,4 @@
-import {getSoundContext} from './sound';
+import {trackSoundSource,soundEpoch,isSoundMuted,getSoundContext} from './sound';
 
 const voiceUrls=Array.from({length:5},(_,i)=>`/assets/audio/voice-${i+1}.wav`);
 const impactUrls=Array.from({length:3},(_,i)=>`/assets/audio/impact-${i+1}.wav`);
@@ -35,14 +35,14 @@ export function playHitSound(){
  const context=getSoundContext();
  if(!context)return;
 
- const request=generation;
+ const request=generation,epoch=soundEpoch();
  const voice=Math.floor(Math.random()*voiceUrls.length);
  const impact=voiceUrls.length+Math.floor(Math.random()*impactUrls.length);
  void load(context).then(buffers=>{
-  if(request!==generation)return;
+  if(request!==generation||epoch!==soundEpoch()||isSoundMuted())return;
   const start=context.currentTime+.005;
   for(const index of [voice,impact]){
-   const source=context.createBufferSource();
+   const source=trackSoundSource(context.createBufferSource());
    source.buffer=buffers[index];
    const gain=context.createGain();
    gain.gain.value=index<voiceUrls.length?.9:1;

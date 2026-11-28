@@ -1,4 +1,4 @@
-import {getSoundContext,isSoundMuted} from './sound';
+import {trackSoundSource,soundEpoch,getSoundContext,isSoundMuted} from './sound';
 
 const effects={
  footstep:{file:'room-footsteps',duration:.225,gain:.5},
@@ -29,7 +29,7 @@ export function playRoomSound(kind:Effect,ambient=false){
  if(document.hidden)return;
  const audio=getSoundContext(!ambient);
  if(!audio||ambient&&audio.state!=='running')return;
- const at=performance.now();
+ const at=performance.now(),epoch=soundEpoch();
  let recording=recordings.get(kind);
  if(!recording){
   recording=prepareRoomSound(kind).then(data=>audio.decodeAudioData(data.slice(0)))
@@ -39,13 +39,13 @@ export function playRoomSound(kind:Effect,ambient=false){
  let stopped=false;
  let playing:AudioBufferSourceNode|undefined;
  void recording.then(buffer=>{
-  if(stopped||isSoundMuted()||document.hidden||performance.now()-at>100)return;
+  if(epoch!==soundEpoch()||stopped||isSoundMuted()||document.hidden||performance.now()-at>100)return;
   const effect=effects[kind];
   const count=Math.round(buffer.duration/effect.duration);
   if(!count)return;
   const index=kind==='ball'||kind==='dog-happy'?Math.floor(Math.random()*count):(nextClip[kind]??0)%count;
   nextClip[kind]=index+1;
-  const source=audio.createBufferSource(),gain=audio.createGain();
+  const source=trackSoundSource(audio.createBufferSource()),gain=audio.createGain();
   source.buffer=buffer;gain.gain.value=effect.gain;
   source.connect(gain).connect(audio.destination);
   playing=source;

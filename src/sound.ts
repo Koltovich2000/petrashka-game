@@ -1,10 +1,77 @@
 let context:AudioContext|undefined;
 let muted=false;
-export function isSoundMuted(){return muted;}
-export function muteSound(value:boolean){muted=value;if(typeof window!=='undefined')window.dispatchEvent(new Event('petrashka-sound-change'));}
-export function getSoundContext(unlock=true){if(muted)return;if(unlock)unlockSound();return context;}
-export function unlockSound(){try{context??=new AudioContext();void context.resume().catch(()=>{});}catch{}}
-export function sound(kind:string){if(muted)return;unlockSound();if(!context)return;const c=context;const start=c.currentTime;const osc=c.createOscillator();const gain=c.createGain();const tones:Record<string,number>={lift:620,fall:90,pet:660,sleep:220,wash:820,play:550,heal:740};const f=tones[kind]??360;osc.type=kind==='fall'?'triangle':'sine';osc.frequency.setValueAtTime(f,start);osc.frequency.exponentialRampToValueAtTime(kind==='lift'?1000:Math.max(45,f*.45),start+.18);gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(.09,start+.008);gain.gain.exponentialRampToValueAtTime(.001,start+.23);osc.connect(gain);gain.connect(c.destination);osc.start(start);osc.stop(start+.25);osc.onended=()=>{osc.disconnect();gain.disconnect();};}
+let appActive=true;
+let windowActive=true;
+let pageActive=true;
+let soundGeneration=0;
+const sources=new Set<AudioScheduledSourceNode>();
+
+export function isSoundMuted(){
+ return muted||!appActive||!windowActive||!pageActive||(typeof document!=='undefined'&&document.hidden);
+}
+export function soundEpoch(){return soundGeneration;}
+export function trackSoundSource<T extends AudioScheduledSourceNode>(source:T):T{
+ sources.add(source);
+ source.addEventListener('ended',()=>sources.delete(source),{once:true});
+ return source;
+}
+function updateSoundState(){
+ if(isSoundMuted()){
+  soundGeneration++;
+  for(const source of sources){
+   try{source.stop();}catch{/* A completed source may already have stopped. */}
+   source.disconnect();
+  }
+  sources.clear();
+  void context?.suspend().catch(()=>{});
+ }else if(context?.state==='suspended')void context.resume().catch(()=>{});
+ if(typeof window!=='undefined')window.dispatchEvent(new Event('petrashka-sound-change'));
+}
+export function setSoundAppActive(active:boolean){appActive=active;updateSoundState();}
+export function initializeSoundLifecycle(){
+ const visibility=()=>updateSoundState();
+ const blur=()=>{windowActive=false;updateSoundState();};
+ const focus=()=>{windowActive=true;updateSoundState();};
+ const hide=()=>{pageActive=false;updateSoundState();};
+ const show=()=>{pageActive=true;windowActive=true;updateSoundState();};
+ document.addEventListener('visibilitychange',visibility);
+ window.addEventListener('blur',blur);
+ window.addEventListener('focus',focus);
+ window.addEventListener('pagehide',hide);
+ window.addEventListener('pageshow',show);
+ updateSoundState();
+ return ()=>{
+  document.removeEventListener('visibilitychange',visibility);
+  window.removeEventListener('blur',blur);
+  window.removeEventListener('focus',focus);
+  window.removeEventListener('pagehide',hide);
+  window.removeEventListener('pageshow',show);
+ };
+}
+export function muteSound(value:boolean){muted=value;updateSoundState();}
+export function getSoundContext(unlock=true){if(isSoundMuted())return;if(unlock)unlockSound();return context;}
+export function unlockSound(){
+ if(isSoundMuted())return;
+ try{context??=new AudioContext();void context.resume().catch(()=>{});}catch{}
+}
+export function sound(kind:string){
+ if(isSoundMuted())return;
+ unlockSound();
+ if(!context)return;
+ const c=context,start=c.currentTime;
+ const osc=trackSoundSource(c.createOscillator()),gain=c.createGain();
+ const tones:Record<string,number>={lift:620,fall:90,pet:660,sleep:220,wash:820,play:550,heal:740};
+ const frequency=tones[kind]??360;
+ osc.type=kind==='fall'?'triangle':'sine';
+ osc.frequency.setValueAtTime(frequency,start);
+ osc.frequency.exponentialRampToValueAtTime(kind==='lift'?1000:Math.max(45,frequency*.45),start+.18);
+ gain.gain.setValueAtTime(0,start);
+ gain.gain.linearRampToValueAtTime(.09,start+.008);
+ gain.gain.exponentialRampToValueAtTime(.001,start+.23);
+ osc.connect(gain).connect(c.destination);
+ osc.start(start);osc.stop(start+.25);
+ osc.onended=()=>{osc.disconnect();gain.disconnect();};
+}
 
 let toiletPeeRecording:Promise<AudioBuffer>|undefined;
 function loadToiletPee(audio:AudioContext){
@@ -16,13 +83,14 @@ function loadToiletPee(audio:AudioContext){
 }
 
 export function prepareToiletPeeSound(){
- if(!muted&&context)void loadToiletPee(context).catch(()=>{});
+ if(!isSoundMuted()&&context)void loadToiletPee(context).catch(()=>{});
 }
 
 export function playToiletSound(){
  const audio=getSoundContext();
  if(!audio)return;
  const bufferReady=loadToiletPee(audio);
+ const generation=soundEpoch();
  let source:AudioBufferSourceNode|undefined;
  let disposed=false;
  function stopSource(){
@@ -31,10 +99,10 @@ export function playToiletSound(){
   if(playing){playing.stop();playing.disconnect();}
  }
  const sync=()=>{
-  if(document.hidden||muted){stopSource();return;}
+  if(isSoundMuted()){stopSource();return;}
   void bufferReady.then(buffer=>{
-   if(disposed||source||muted||document.hidden)return;
-   const player=audio.createBufferSource();
+   if(disposed||source||isSoundMuted()||generation!==soundEpoch())return;
+   const player=trackSoundSource(audio.createBufferSource());
    player.buffer=buffer;
    player.loop=true;
    player.connect(audio.destination);
@@ -44,9 +112,11 @@ export function playToiletSound(){
  };
  sync();
  document.addEventListener('visibilitychange',sync);
+ window.addEventListener('petrashka-sound-change',sync);
  return ()=>{
   disposed=true;
   document.removeEventListener('visibilitychange',sync);
+  window.removeEventListener('petrashka-sound-change',sync);
   stopSource();
  };
 }
@@ -65,9 +135,10 @@ export function playRangeShot(output:AudioNode){
  prepareRangeShot();
  const audio=getSoundContext();
  if(!audio)return;
+ const generation=soundEpoch();
  void rangeShot?.then(buffer=>{
-  if(muted)return;
-  const source=audio.createBufferSource();source.buffer=buffer;
+  if(isSoundMuted()||generation!==soundEpoch())return;
+  const source=trackSoundSource(audio.createBufferSource());source.buffer=buffer;
   const volume=audio.createGain();volume.gain.value=.65;
   source.connect(volume).connect(output);source.onended=()=>{source.disconnect();volume.disconnect();};source.start();
  }).catch(()=>{});

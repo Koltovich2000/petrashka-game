@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {anchorRangeMark,freshRange,hitRange,rangePart,rangeParts,RANGE_BALANCE} from './rangeDamage';
-import {floorReserve,rangeFloor,rangeObstacles,resolveContacts,wallInset} from './rangeContacts';
+import {floorReserve,rangeFloor,resolveContacts} from './rangeContacts';
 test('все пороги точные',()=>{
  for(const part of rangeParts)for(const source of ['collision','bat','pistol'] as const){
   let s=freshRange();
@@ -38,16 +38,16 @@ test('след остаётся внутри видимой части тела 
 });
 test('контакт выбирает часть',()=>{
  const width=200,x=20;
- const c=resolveContacts([{part:'head',x,y:30,w:20,h:20},{part:'left-arm',x:45,y:60,w:10,h:30}],-10,0,500,0,width,300);
+ const c=resolveContacts([{part:'head',x,y:30,w:20,h:20},{part:'left-arm',x:45,y:60,w:10,h:30}],-30,0,-500,0,width,300);
  assert.equal(c.contacts[0]?.part,'head');
  assert.equal(c.contacts[0]?.boundary,true);
- assert.equal(x+c.dx,width*wallInset);
+ assert.equal(x+c.dx,0);
 });
 test('быстрое движение к углу удерживает персонажа внутри стен и над полом',()=>{
  const width=400,height=500;
  const torso={part:'torso' as const,x:180,y:395,w:40,h:45};
  const result=resolveContacts([torso],-1000,1000,-2800,2800,width,height);
- assert.ok(Math.abs(torso.x+result.dx-width*wallInset)<.001);
+ assert.ok(Math.abs(torso.x+result.dx)<.001);
  assert.equal(torso.y+torso.h+result.dy,height-floorReserve);
  assert.deepEqual(result.contacts.map(contact=>contact.side),['floor','left']);
 });
@@ -55,18 +55,21 @@ test('кадр позы возвращает уже пересекающие п�
  const width=400,height=500;
  const leg={part:'left-leg' as const,x:385,y:434,w:27,h:37};
  const result=resolveContacts([leg],0,0,0,0,width,height);
- assert.equal(leg.x+leg.w+result.dx,width*(1-wallInset));
+ assert.equal(leg.x+leg.w+result.dx,width);
  assert.equal(leg.y+leg.h+result.dy,rangeFloor(height));
  assert.deepEqual(result.contacts,[]);
 });
-test('быстрое перетаскивание не проходит через предметы',()=>{
+test('персонаж проходит перед декорациями и отскакивает только у края поля',()=>{
  const width=400,height=500;
- const [obstacle]=rangeObstacles(width,height);
- const arm={part:'right-arm' as const,x:90,y:obstacle.y+8,w:20,h:18};
- const result=resolveContacts([arm],-180,0,-2800,0,width,height);
- assert.equal(arm.x+result.dx,obstacle.x+obstacle.w);
- assert.equal(result.contacts[0]?.part,'right-arm');
- assert.equal(result.contacts[0]?.boundary,false);
+ const arm={part:'right-arm' as const,x:90,y:338,w:20,h:18};
+ for(const [dx,side,edge] of [[-85,'left',0],[285,'right',width]] as const){
+  const approach=resolveContacts([arm],dx,0,Math.sign(dx)*2800,0,width,height);
+  assert.equal(approach.dx,dx);
+  assert.deepEqual(approach.contacts,[]);
+  const bounce=resolveContacts([arm],dx+Math.sign(dx)*30,0,Math.sign(dx)*2800,0,width,height);
+  assert.equal(bounce.contacts[0]?.side,side);
+  assert.equal(bounce.contacts[0]?.x,edge);
+ }
 });
 import {regrowPart} from './rangeDamage';
 test('рост восстанавливает только нужную часть',()=>{

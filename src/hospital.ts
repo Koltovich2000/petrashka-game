@@ -16,7 +16,7 @@ const legacyBedPrices={comfort:15000,premium:35000};
 
 export function admit(game:Game,at:number):Game{
  return {...game,health:0,updated:at,roomAction:null,sleepUntil:null,restUntil:null,
-  hospital:{status:'hospitalized',startedAt:at,billedHours:0,cost:0,balanceSpent:0,sales:[]}};
+  hospital:{status:'hospitalized',startedAt:at,billedHours:1,cost:hospitalRules.rate,balanceSpent:0,sales:[]}};
 }
 
 function assets(game:Game):Asset[]{
@@ -51,7 +51,7 @@ function removeAsset(game:Game,asset:Asset):Game{
 
 export function billHospital(game:Game,now:number):Game{
  const previous=game.hospital!;
- const billedHours=Math.max(previous.billedHours,Math.floor((now-previous.startedAt)/hospitalRules.hour));
+ const billedHours=Math.max(previous.billedHours,Math.floor((now-previous.startedAt)/hospitalRules.hour)+1);
  const cost=previous.cost+(billedHours-previous.billedHours)*hospitalRules.rate;
  return {...game,updated:now,hospital:{...previous,billedHours,cost}};
 }

@@ -1,3 +1,4 @@
+import {rubles} from './money';
 import {advanceDogCare,dogFoodPrice,dogMessInterval,dogReclaimPrice,dogSatiety,newDogCare,parseDogCare,type DogCare} from './dogSchedule';
 import {admit,billHospital,parseHospital,type Hospital} from './hospital';
 import {beds,parseBed,parseBusinesses,type Businesses} from './property';
@@ -57,8 +58,8 @@ function idle(g:Game,end:number):Game{
  // Process full ticks, preserving the remainder across calls and reloads.
  for(let i=0;i<ticks;i++){
   s.food=changeStat(s,'food',-BALANCE.foodEnergyDecay);s.energy=changeStat(s,'energy',-BALANCE.foodEnergyDecay);
-  s.mood=changeStat(s,'mood',-.5);s.hygiene=changeStat(s,'hygiene',-.5);
-  if(s.hygiene===0)s.mood=changeStat(s,'mood',-.5);
+  s.mood=changeStat(s,'mood',-BALANCE.moodHygieneDecay);s.hygiene=changeStat(s,'hygiene',-BALANCE.moodHygieneDecay);
+  if(s.hygiene===0)s.mood=changeStat(s,'mood',-BALANCE.dirtyMoodDecay);
   const tickAt=g.updated+BALANCE.tick-g.baseClock+i*BALANCE.tick;
   if(s.food===0||s.energy===0){
    const prev=s.exhaustionClock;s.exhaustionClock+=BALANCE.tick;
@@ -126,10 +127,10 @@ export function blocked(g:Game,action:Action):string{
 export function foodReason(g:Game,id:FoodId):string{
  const common=blocked(g,'feed');if(common)return common;
  if(g.tutorial===0)return id==='free'?'':'Возьмите стартовый бутерброд';
- if(g.tutorial===TUTORIAL.noodles)return id==='noodles'?'':`Купите учебную лапшу за ${TUTORIAL.noodlePrice} ₽`;
+ if(g.tutorial===TUTORIAL.noodles)return id==='noodles'?'':`Купите учебную лапшу за ${rubles(TUTORIAL.noodlePrice)}`;
  const item=FOOD.find(f=>f.id===id);if(!item)return 'Еда недоступна';
  if(id==='free'&&g.updated<g.freeFoodAt)return `Помощь через ${Math.ceil((g.freeFoodAt-g.updated)/60000)} мин.`;
- if(g.economy.balance<item.price)return `Не хватает ${item.price-g.economy.balance} ₽`;
+ if(g.economy.balance<item.price)return `Не хватает ${rubles(item.price-g.economy.balance)}`;
  return '';
 }
 export function feed(g:Game,id:FoodId,now=Date.now()):Game{

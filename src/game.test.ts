@@ -137,7 +137,7 @@ test('сон и бесплатная помощь недоступны в бол
  const g=advance({...fresh(0),health:0},0);
  assert.equal(g.hospital?.status,'hospitalized');
  assert.equal(act(g,'heal',0).health,0);assert.equal(feed(g,'free',0).cares,0);
- assert.equal(advance(g,86400000,true).hospital?.cost,2400);
+ assert.equal(advance(g,86400000,true).hospital?.cost,2500);
 });
 test('покупки не позволяют потратить деньги учебной лапши',()=>{
  const g={...beginTutorial(0),economy:{...fresh(0).economy,balance:500}};assert.equal(applyClothing(g,'hat',1),g);
@@ -574,7 +574,7 @@ function withDaily(game:Game,ids:TaskId[]){
 test('дейлики: два Доширака, разные действия и выдача каждой награды ровно один раз',()=>{
  const noon=Date.UTC(2026,10,22,9);
  const day=dailyDay(noon);
- assert.equal(dailyDay(noon-1),day-.5);
+ assert.equal(dailyDay(noon-1),day-1);
  assert.equal(dailyDay(noon),day);
  const start=withDaily({...fresh(noon),economy:{balance:110,xp:100}},['noodlesTwice','differentActions']);
  const first=runGameCommand(start,{kind:'care',action:'feed',food:'noodles'},noon,'room');
@@ -588,28 +588,28 @@ test('дейлики: два Доширака, разные действия и 
  const claim={kind:'dailyClaim',id:'noodlesTwice',day} as const;
  const midnight=dailyStart(day+.5);
  const paid=runGameCommand(second,claim,midnight,'room');
- assert.equal(paid.daily?.day,day+.5);
- assert.equal(paid.economy.balance,1000);
- assert.equal(runGameCommand(paid,claim,midnight,'room').economy.balance,1000);
+ assert.equal(paid.daily?.day,day);
+ assert.equal(paid.economy.balance,350);
+ assert.equal(runGameCommand(paid,claim,midnight,'room').economy.balance,350);
 });
 
-test('задания обновляются в полдень и полночь, ранний подъём учитывается только до 10:00 МСК',()=>{
+test('задания обновляются раз в сутки в полдень, ранний подъём учитывается только до 10:00 МСК',()=>{
  const noon=Date.UTC(2026,10,22,9),midnight=Date.UTC(2026,10,22,21),nextNoon=Date.UTC(2026,10,23,9);
  const afternoon=withDaily(fresh(noon),['petTen','wakeBeforeTen']);
  const started=runGameCommand(afternoon,{kind:'care',action:'pet'},noon,'room');
  assert.equal(started.daily?.counts.petTen,1);
- assert.equal(nextDailyReset(noon),midnight);
+ assert.equal(nextDailyReset(noon),nextNoon);
  assert.equal(nextDailyReset(midnight),nextNoon);
  const rotated=runGameCommand(started,{kind:'sync'},midnight,'room');
- assert.equal(rotated.daily?.day,dailyDay(noon)+.5);
- assert.deepEqual(rotated.daily?.counts,{});
+ assert.equal(rotated.daily?.day,dailyDay(noon));
+ assert.equal(rotated.daily?.counts.petTen,1);
  assert.equal(runGameCommand(rotated,{kind:'sync'},nextNoon,'room').daily?.day,dailyDay(noon)+1);
  const sleeping=withDaily({...fresh(midnight),sleepUntil:-1},['wakeBeforeTen']);
  const wake=(at:number)=>runGameCommand(sleeping,{kind:'wake'},at,'room');
  const ten=Date.UTC(2026,10,23,7);
  assert.equal(wake(ten-1).daily?.counts.wakeBeforeTen,1);
  assert.equal(wake(ten).daily?.counts.wakeBeforeTen,undefined);
- assert.ok(!newDaily(dailyDay(noon),fresh(noon),noon).ids.includes('wakeBeforeTen'));
+ assert.equal(nextDailyReset(nextNoon),nextNoon+24*3_600_000);
 });
 
 test('компьютер засчитывается только по завершении и в день завершения',()=>{
@@ -758,7 +758,7 @@ test('при длительной госпитализации собака пе
  const hospital=advance({...home,health:0},0);
  assert.equal(advance(hospital,dogHungerLimit,true).dog,true);
  const after=advance(hospital,dogShelterAfter,true);
- assert.equal(after.hospital?.billedHours,72);
+ assert.equal(after.hospital?.billedHours,73);
  assert.equal(after.dog,false);
  assert.equal(after.dogCare?.hungerShelterAt,dogShelterAfter);
  assert.equal(after.dogCare?.messes.length,4);
@@ -806,4 +806,18 @@ test('после нескольких дней отсутствия учитыв
  const returned=advance(game,4*24*hour,true);
  assert.equal(returned.health,44);
  assert.equal(advance(returned,returned.updated+hour).health,41);
+});
+
+test('рублёвый номинал увеличен в пять раз без изменения покупательной способности сохранений',async()=>{
+ const {displayMoney,storedMoney,rubles}=await import('./money');
+ for(const amount of [0,20,55,80,100,150,350,700,3000,65000]){
+  assert.equal(displayMoney(amount),amount*5);
+  assert.equal(storedMoney(displayMoney(amount)),amount);
+ }
+ assert.equal(rubles(150),'750 ₽');
+ const saved=fresh();saved.economy.balance=700;
+ const restored=parseSave(JSON.stringify(saved),saved.updated,true);
+ assert.equal(displayMoney(restored.economy.balance),3500);
+ assert.equal(displayMoney(restored.economy.balance)/displayMoney(55),saved.economy.balance/55);
+ assert.equal(displayMoney(saved.economy.balance-55),displayMoney(saved.economy.balance)-displayMoney(55));
 });

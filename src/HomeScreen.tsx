@@ -1,7 +1,8 @@
 import {activities,activityReason,computerXP,BALL_RETURN_GAIN,type ActivityKind,type FurnitureId,type Location} from './activities';
-import {useEffect,useRef,useState,type CSSProperties,type RefObject} from 'react';
+import {useEffect,useId,useRef,useState,type CSSProperties,type RefObject} from 'react';
 import {blocked,statLimit,feeling,gameDay,foodReason,hygieneMessage,type Action,type Game,type Stat} from './game';
-import {TUTORIAL,type FoodId} from './balance';
+import {BALANCE,TUTORIAL,type FoodId} from './balance';
+import {beds} from './property';
 import {FoodTray} from './FoodTray';
 import {Room} from './Room';
 import {GameIcon} from './GameIcon';
@@ -19,6 +20,19 @@ export const stats:{key:Stat;label:string;icon:string;color:string}[]=[
  {key:'energy',label:'Энергия',icon:'ϟ',color:'#ffc05a'},
  {key:'hygiene',label:'Гигиена',icon:'🫧',color:'#61c9ee'},
 ];
+const formatAmount=new Intl.NumberFormat('ru-RU');
+const interval=`каждые ${BALANCE.tick/60_000} мин`;
+const foodEnergyLoss=`−${formatAmount.format(BALANCE.foodEnergyDecay)} пункта ${interval} без сна.`;
+const moodHygieneLoss=`−${formatAmount.format(BALANCE.moodHygieneDecay)} пункта ${interval} без сна.`;
+function statExplanation(key:Stat,game:Game){
+ switch(key){
+  case 'health':return `−${BALANCE.damagePerHour} пункта в час, если сытость или энергия держится на нуле дольше ${BALANCE.exhaustionGrace/3_600_000} ч.`;
+  case 'food':return foodEnergyLoss;
+  case 'energy':return `${foodEnergyLoss} Во сне +${beds[game.bed].energy} в час.`;
+  case 'hygiene':return moodHygieneLoss;
+  case 'mood':return `${moodHygieneLoss} При гигиене 0% −${formatAmount.format(BALANCE.moodHygieneDecay+BALANCE.dirtyMoodDecay)} за тот же интервал.`;
+ }
+}
 const actions=[
  ['feed','Покормить'],['play','Поиграть'],
 ] as const;
@@ -53,6 +67,9 @@ interface Props {
 
 export function HomeScreen({location,onLocationChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onMove,onFeedDog,guideRoot}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
+ const [openStat,setOpenStat]=useState<Stat|null>(null);
+ const statDeck=useRef<HTMLElement>(null);
+ const statHintId=useId();
  const [recovering,setRecovering]=useState<Set<Stat>>(()=>new Set());
  const previousGame=useRef(game);
  const recoveryTimers=useRef(new Map<Stat,number>());
@@ -86,6 +103,20 @@ export function HomeScreen({location,onLocationChange,active,wallTime,game,outfi
  const dogCare=game.dog?game.dogCare:null;
  const dogFoodLevel=dogCare?dogSatiety(dogCare,game.updated):null;
  useEffect(()=>{if(!active||sleeping||state==='faint'||game.roomAction)setMode(null)},[active,sleeping,state,game.roomAction]);
+ useEffect(()=>{setOpenStat(null);},[active,location]);
+ useEffect(()=>{
+  if(!openStat)return;
+  const dismissOutside=(event:PointerEvent)=>{
+   if(event.target instanceof Node&&!statDeck.current?.contains(event.target))setOpenStat(null);
+  };
+  const dismissOnEscape=(event:KeyboardEvent)=>{if(event.key==='Escape')setOpenStat(null);};
+  document.addEventListener('pointerdown',dismissOutside,true);
+  document.addEventListener('keydown',dismissOnEscape);
+  return()=>{
+   document.removeEventListener('pointerdown',dismissOutside,true);
+   document.removeEventListener('keydown',dismissOnEscape);
+  };
+ },[openStat]);
  const particles=({heal:['✚','✦','✚'],wash:['🫧','🫧','💧'],play:['⚽','✦','★'],pet:['♥','♥','✦']} as Record<string,string[]>)[effect]??[];
  const execute=(action:Action)=>{
   if(action==='feed'||action==='play'||blocked(game,action))return;
@@ -127,12 +158,21 @@ export function HomeScreen({location,onLocationChange,active,wallTime,game,outfi
    })}
   </div>
  </div>;
- const statHud=<section className="stat-deck" aria-label="Показатели Петрашки">
+ const statHud=<section ref={statDeck} className="stat-deck" aria-label="Показатели Петрашки">
   {stats.map(({key,label,color})=>{
    const value=`${Math.floor(game[key])}%`;
-   return <div key={key} className="stat-card" data-recovering={recovering.has(key)||undefined} style={{'--stat-color':color} as CSSProperties}>
-    <PixelIcon kind={key}/><strong aria-hidden="true">{value}</strong>
-    <progress aria-label={label} aria-valuetext={value} value={game[key]} max={statLimit(game,key)}/>
+   const open=openStat===key;
+   return <div className="stat-entry" key={key}>
+    <button type="button" className="stat-card" aria-label={`${label} ${value}`} aria-expanded={open}
+     aria-controls={open?statHintId:undefined} aria-describedby={open?statHintId:undefined}
+     data-recovering={recovering.has(key)||undefined} style={{'--stat-color':color} as CSSProperties}
+     onClick={()=>setOpenStat(current=>current===key?null:key)}>
+     <PixelIcon kind={key}/><strong aria-hidden="true">{value}</strong>
+     <progress aria-hidden="true" value={game[key]} max={statLimit(game,key)}/>
+    </button>
+    {open&&<div className="stat-hint" id={statHintId} role="status">
+     <strong>{label}</strong><span>{statExplanation(key,game)}</span>
+    </div>}
    </div>;
   })}
  </section>;

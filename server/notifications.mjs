@@ -65,6 +65,10 @@ export function createNotifications({getStore,botToken,appUrl=process.env.TELEGR
  }
  return {
   configured,
+  async broadcast(adminId,id,text){
+   if(!configured)throw Object.assign(new Error('Notifications not configured'),{status:409,code:'notifications_not_configured'});
+   await (await getStore()).notifications.broadcast(adminId,id,text,clock());
+  },
   run,
   start(){
    if(timer||!configured)return;

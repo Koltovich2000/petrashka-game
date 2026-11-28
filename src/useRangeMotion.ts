@@ -46,7 +46,7 @@ export function useRangeMotion(stage:RefObject<HTMLDivElement|null>,actor:RefObj
   return result.contacts;
  }
  function confine(){
-  if(active.current==='idle'||!stage.current||!actor.current)return;
+  if(!stage.current||!actor.current)return;
   const grip=drag.current;
   const matrix=grip?.surface.getScreenCTM();
   if(grip&&matrix){
@@ -206,6 +206,7 @@ export function useRangeMotion(stage:RefObject<HTMLDivElement|null>,actor:RefObj
   const hide=()=>{if(document.hidden){releaseGrip();levelRoll();trapDriven.current=false;active.current='idle';desired.current=restRig();cancelAnimationFrame(frame.current);frame.current=0;springs.current=restSprings();setRig(restRig());setMotion('idle');place(0,0);position.current.vx=position.current.vy=0;}};
   const observer=new ResizeObserver(confine);
   if(stage.current)observer.observe(stage.current);
+  if(actor.current)observer.observe(actor.current);
   document.addEventListener('visibilitychange',hide);
   return ()=>{observer.disconnect();cancelAnimationFrame(frame.current);document.removeEventListener('visibilitychange',hide);};
  },[]);

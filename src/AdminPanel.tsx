@@ -1,3 +1,4 @@
+import {displayMoney,storedMoney,moneyScale} from './money';
 import {useRef,useState,type FormEvent} from 'react';
 import {advance,type Game,type Stat} from './game';
 import type {AdminValues} from './gameCommands';
@@ -28,15 +29,15 @@ export function AdminPanel({game,local,error,onSet,onChange}:{
   if(saving)return;
   setSaving(true);
   try{
-   const saved=await onSet(Object.fromEntries(Object.entries(draft).map(([field,value])=>[field,Number(value)])));
+   const saved=await onSet(Object.fromEntries(Object.entries(draft).map(([field,value])=>[field,field==='balance'?storedMoney(Number(value)):Number(value)])));
    if(saved)dialog.current?.close();
   }finally{setSaving(false);}
  }
 
  function input(key:Field,label:string,value:number,max:number){
   return <label key={key}>{label}
-   <input type="number" inputMode="numeric" value={draft[key]??Math.floor(value)} required
-    min={0} max={max} step={1} onChange={e=>setDraft({...draft,[key]:e.currentTarget.value})}/>
+   <input type="number" inputMode="numeric" value={draft[key]??Math.floor(key==='balance'?displayMoney(value):value)} required
+    min={0} max={key==='balance'?Math.floor(max/moneyScale)*moneyScale:max} step={key==='balance'?moneyScale:1} onChange={e=>setDraft({...draft,[key]:e.currentTarget.value})}/>
   </label>;
  }
 

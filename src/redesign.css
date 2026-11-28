@@ -50,6 +50,19 @@
  display:grid;gap:6px;width:clamp(82px,14%,110px);pointer-events:none
 }
 .stat-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 6px}
+.stat-entry{position:relative}
+.modern .stat-deck button.stat-card:not(.mascot){
+ width:100%;padding:2px 0;border:0;border-radius:5px;background:none;box-shadow:none;
+ color:inherit;text-align:left;pointer-events:auto;
+}
+.modern .stat-deck button.stat-card:active{transform:none}
+.stat-hint{
+ position:absolute;z-index:1;left:calc(100% + 8px);top:0;
+ width:min(210px,61vw);padding:8px 10px;border:1px solid #786caa;border-radius:10px;
+ background:#211d39;color:#f8f1ff;box-shadow:0 3px 12px #100a22a0;
+ display:grid;gap:3px;font-size:12px;line-height:1.35;pointer-events:auto;
+}
+.stat-hint strong{font-size:13px}
 .stat-card .pixel-icon{grid-row:span 2;width:27px;height:27px}
 .stat-card strong{font-size:15px;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #160e24;overflow-wrap:anywhere}
 .stat-card progress{width:100%;height:8px;border:1px solid #21192d;box-shadow:0 1px 2px #160e24ae}

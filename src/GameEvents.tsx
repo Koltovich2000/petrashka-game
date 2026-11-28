@@ -53,7 +53,7 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
  return <dialog ref={dialog} className="event-dialog task-notebook" aria-labelledby="daily-title" onClose={onClose}>
   <header><h2 id="daily-title"><GameIcon name="tasks"/> Задания на день</h2>
    <button type="button" className="event-close" aria-label="Закрыть тетрадь" onClick={()=>dialog.current?.close()}>×</button></header>
-  <p className="task-reset">Задания обновляются каждые 12 часов. Следующее обновление в {moscowTime.format(nextDailyReset(now))} МСК.</p>
+  <p className="task-reset">Задания обновляются каждые 24 часа в 12:00 МСК. Следующее обновление в {moscowTime.format(nextDailyReset(now))} МСК.</p>
   {game.tutorial<TUTORIAL.done&&<p>Задания начнут засчитываться после обучения.</p>}
   {feedback&&<p role="status">{feedback}</p>}
   {daily?<ol>{daily.ids.map(id=>{
@@ -81,7 +81,7 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
 
 export function PollResults({poll}:{poll:PollState}){
  const total=poll.counts?.reduce((sum,value)=>sum+value,0)??0;
- return <ul className="poll-results">{poll.options.map((option,index)=>{
+ return <ul className={"poll-results"+(poll.options.length>6?" poll-many":"")}>{poll.options.map((option,index)=>{
   const votes=poll.counts?.[index]??0;
   return <li key={option}>
    <div><strong>{option}{poll.choice===index?' ✓':''}</strong><span>{votes} · {total?Math.round(votes/total*100):0}%</span></div>
@@ -138,7 +138,7 @@ function PollNotice({poll,serverNow,playerId,suspended,onVote}:{poll:PollState;s
     {!done&&<button type="button" className="event-close" aria-label="Закрыть голосование" onClick={dismiss}>×</button>}
     <p className="poll-question" dir="auto">{poll.question}</p>
     {poll.counts?<PollResults poll={poll}/>:waiting?<p role="status">Подводим итоги…</p>:
-     <div className="poll-options">{poll.options.map((option,index)=><button type="button" key={option} disabled={busy} onClick={()=>void vote(index)}>{option}</button>)}</div>}
+     <div className={"poll-options"+(poll.options.length>6?" poll-many":"")}>{poll.options.map((option,index)=><button type="button" key={option} disabled={busy} onClick={()=>void vote(index)}>{option}</button>)}</div>}
     {error&&!done&&!waiting&&poll.choice===null&&<p role="alert">{error}</p>}
     <footer className="poll-meta">
      <span><GameIcon name="voters"/>{total} {voteWords[votePlural.select(total)]}</span>

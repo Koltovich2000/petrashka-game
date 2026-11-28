@@ -1,3 +1,4 @@
+import {rubles} from './money';
 import {useRef, useState, type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {FOOD,TUTORIAL, type FoodId} from './balance';
@@ -43,7 +44,7 @@ export function FoodTray({game, onFeed}: {game: Game; onFeed: (id: FoodId) => vo
   <div className="scene-food-grid">
    {foods.slice(visiblePage*dishesPerPage,(visiblePage+1)*dishesPerPage).map(item => {
     const reason = foodReason(game, item.id);
-    const price = item.id === 'free' ? '0 ₽' : `${game.tutorial === TUTORIAL.noodles ? TUTORIAL.noodlePrice : item.price} ₽`;
+    const price = item.id === 'free' ? '0 ₽' : rubles(game.tutorial === TUTORIAL.noodles ? TUTORIAL.noodlePrice : item.price);
     const effects = [`+${item.food} сытости`, item.mood && `+${item.mood} настроения`,
      item.health && `+${item.health} здоровья`].filter(Boolean).join(', ');
     return <button key={item.id} type="button" aria-label={`${item.name}, ${price}, ${effects}`}

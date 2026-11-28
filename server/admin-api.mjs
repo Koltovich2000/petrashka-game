@@ -18,7 +18,7 @@ async function readCommand(req){
  let bytes=0;
  for await(const chunk of req.iterator({destroyOnReturn:false})){
   bytes+=chunk.length;
-  if(bytes>8192){
+  if(bytes>16384){
    req.resume();
    throw Object.assign(new Error('Request too large'),{status:413,code:'payload_too_large'});
   }
@@ -95,6 +95,12 @@ export function createAdminApi({botToken,admins,game,gifts}){
    if(req.method==='POST'&&(player||path==='/api/admin/players/adjust'||path==='/api/admin/gifts'||path==='/api/admin/world')){
     const body=await readCommand(req);
     if(path==='/api/admin/world'){
+     if(body?.kind==='broadcast'){
+      const text=typeof body.text==='string'?body.text.trim():'';
+      if(typeof body.id!=='string'||!operationId.test(body.id)||!text||text.length>3000)return reply(res,400,{error:'invalid_world_command'});
+      await game.notifications.broadcast(adminId,body.id,text);
+      return reply(res,200,await game.world(adminId));
+     }
      const command=worldCommand(body);
      if(!command)return reply(res,400,{error:'invalid_world_command'});
      return reply(res,200,await game.changeWorld(adminId,command));

@@ -9,13 +9,20 @@ import {defaultOutfit,starterCloset} from './wardrobe';
 const hour=hospitalRules.hour;
 const funded=(balance:number)=>({...fresh(0),economy:{balance,xp:5000}});
 
-test('hospital bills full hours once and freezes needs across reloads',()=>{
+test('hospital bills the first hour immediately and subsequent hours once and freezes needs across reloads',()=>{
  const admitted=advance({...funded(10_000),health:0},0);
+ assert.equal(admitted.hospital?.cost,hospitalRules.rate);
  const before=advance(admitted,hour-1);
+ assert.equal(before.hospital?.cost,hospitalRules.rate);
+ assert.equal(advance(before,hour).hospital?.cost,2*hospitalRules.rate);
  assert.equal(before.economy.balance,10_000);
  const charged=parseSave(JSON.stringify(admitted),52*hour);
- assert.deepEqual([charged.hospital?.cost,charged.hospital?.balanceSpent,charged.economy.balance],[5200,0,10_000]);
- assert.equal(hospitalQuote(charged,charged.hospital!).cash,5200);
+ assert.deepEqual([charged.hospital?.cost,charged.hospital?.balanceSpent,charged.economy.balance],[5300,0,10_000]);
+ assert.equal(hospitalQuote(charged,charged.hospital!).cash,5300);
+ const legacy={...admitted,hospital:{...admitted.hospital!,billedHours:0,cost:0}};
+ const migrated=parseSave(JSON.stringify(legacy),0);
+ assert.equal(migrated.hospital?.cost,hospitalRules.rate);
+ assert.deepEqual(parseSave(JSON.stringify(migrated),0),migrated);
  const loaded=parseSave(JSON.stringify(charged),52*hour);
  assert.deepEqual(loaded,charged);
  assert.deepEqual([loaded.food,loaded.mood,loaded.energy],[100,100,100]);
@@ -26,7 +33,7 @@ test('liquidation is only applied at discharge, sells cheapest first and returns
  game=applyClothing(game,'top',1);
  game=applyClothing(game,'shoes',2);
  const admitted=advance({...game,health:0,economy:{...game.economy,balance:0}},0);
- const first=advance(admitted,9*hour);
+ const first=advance(admitted,8*hour);
  assert.deepEqual(hospitalQuote(first,first.hospital!).sales.map(({price})=>price),[950]);
  assert.equal(first.closet?.outfit.top,1);
  const paid=dischargeHospital(first,0,900,0);
@@ -37,7 +44,7 @@ test('liquidation is only applied at discharge, sells cheapest first and returns
  assert.deepEqual(hospitalQuote(all,all.hospital!).sales.map(({price})=>price),[950,1100,1800]);
  assert.notEqual(all.furniture.yoga,undefined);
  assert.deepEqual(parseSave(JSON.stringify(all),500*hour),all);
- const noMoney=dischargeHospital(all,0,50_000,0);
+ const noMoney=dischargeHospital(all,0,50_100,0);
  assert.equal(noMoney.furniture.yoga,undefined);
  assert.equal(noMoney.economy.balance,0);
  assert.equal(noMoney.medicalDebt,0);
@@ -46,13 +53,13 @@ test('liquidation is only applied at discharge, sells cheapest first and returns
 
 test('an unpaid remainder is written off, stale quotes cannot be charged and protection lasts six hours',()=>{
  const start=advance({...funded(0),health:0,closet:starterCloset({...defaultOutfit,top:2})},96*hour);
- assert.equal(hospitalQuote(start,start.hospital!).writtenOff,9600);
+ assert.equal(hospitalQuote(start,start.hospital!).writtenOff,9700);
  assert.equal(start.hospital?.sales.length,0);
- assert.equal(dischargeHospital(start,1,9600,0),start);
+ assert.equal(dischargeHospital(start,1,9700,0),start);
  assert.equal(dischargeHospital(start,0,9500,0),start);
- assert.equal(dischargeHospital(start,0,9600,20),start);
- const home=dischargeHospital(start,0,9600,0);
- assert.equal(dischargeHospital(home,0,9600,0),home);
+ assert.equal(dischargeHospital(start,0,9700,20),start);
+ const home=dischargeHospital(start,0,9700,0);
+ assert.equal(dischargeHospital(home,0,9700,0),home);
  assert.deepEqual([home.health,home.energy,home.food,home.mood,home.hygiene],[50,30,30,20,30]);
  assert.equal(home.medicalDebt,0);assert.equal(home.economy.balance,0);
  assert.equal(home.protectedUntil,102*hour);
@@ -90,5 +97,5 @@ test('a long absence only checks the first 12 hours for admission',()=>{
  const critical={...exhausted,health:30};
  const hospitalized=advance(critical,96*hour,true);
  assert.equal(hospitalized.hospital?.startedAt,12*hour);
- assert.equal(hospitalized.hospital?.billedHours,84);
+ assert.equal(hospitalized.hospital?.billedHours,85);
 });

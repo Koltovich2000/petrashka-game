@@ -217,3 +217,22 @@ test('an in-flight ordinary event remains reserved across a server crash',async 
  assert.equal(f.sent.length,0);
  assert.equal(f.rows()[0].status,'sending');
 });
+
+test('broadcast queues once, survives restart, and respects opt-out at delivery',async t=>{
+ const f=await setup(t);
+ await f.save({},f.now,'123');await f.allow('123');
+ await f.save({},f.now,'456');await f.allow('456');
+ await f.save({},f.now,'789');
+ await f.service.broadcast('1','campaign-1','Привет игрокам');
+ await f.service.broadcast('1','campaign-1','Привет игрокам');
+ assert.equal(f.rows().filter(row=>row.kind==='broadcast').length,2);
+ await assert.rejects(f.service.broadcast('1','campaign-1','Другой текст'));
+ await f.store.notifications.preference('456',false,f.now);
+ const service=await f.restart();await service.run();
+ const messages=f.sent.filter(message=>message.text==='Привет игрокам');
+ assert.equal(messages.length,1);
+ assert.equal(messages[0].chat_id,'123');
+ assert.equal(messages[0].reply_markup.inline_keyboard[0][0].url,appUrl);
+ f.elapse(2000);await service.run();
+ assert.equal(f.sent.filter(message=>message.text==='Привет игрокам').length,1);
+});

@@ -1,6 +1,7 @@
-import {isSoundMuted} from './sound';
+import {trackSoundSource,soundEpoch,isSoundMuted} from './sound';
 
 export function playSawCloth(audio:AudioContext,output:AudioNode){
+ if(isSoundMuted())return;
  const time=audio.currentTime,duration=.29;
  const buffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*duration),audio.sampleRate);
  const samples=buffer.getChannelData(0);
@@ -10,7 +11,7 @@ export function playSawCloth(audio:AudioContext,output:AudioNode){
   const grain=.40+.42*Math.abs(Math.sin(t*1980)+Math.sin(t*2910))*.5;
   samples[i]=(Math.random()*2-1)*grain;
  }
- const source=audio.createBufferSource(),filter=audio.createBiquadFilter(),volume=audio.createGain();
+ const source=trackSoundSource(audio.createBufferSource()),filter=audio.createBiquadFilter(),volume=audio.createGain();
  source.buffer=buffer;
  filter.type='bandpass';filter.Q.value=.75;
  filter.frequency.setValueAtTime(3150,time);
@@ -71,18 +72,18 @@ export function playTrapRecording(audio:AudioContext,output:AudioNode,kind:Recor
    .catch(error=>{decoded.delete(kind);downloads.delete(kind);throw error;});
   decoded.set(kind,task);
  }
- const start=performance.now();
+ const start=performance.now(),epoch=soundEpoch();
  let playing:{source:AudioBufferSourceNode;gain:GainNode}|undefined;
  let stopped=false;
  void task.then(buffer=>{
-  if(stopped||isSoundMuted()||audio.state==='closed')return;
+  if(epoch!==soundEpoch()||stopped||isSoundMuted()||audio.state==='closed')return;
   const elapsed=(performance.now()-start)/1000;
   const followAnimation=kind==='saw-motor'||kind==='weight-fall';
   // The fan recording opens with its switch click, so play it from the first sample.
   const offset=followAnimation?elapsed:0;
   const deadline=followAnimation||kind==='fan'?buffer.duration:.3;
   if(elapsed>=deadline)return;
-  const source=audio.createBufferSource(),gain=audio.createGain();
+  const source=trackSoundSource(audio.createBufferSource()),gain=audio.createGain();
   source.buffer=buffer;gain.gain.value=recordingVolume(kind);
   source.connect(gain).connect(output);
   playing={source,gain};

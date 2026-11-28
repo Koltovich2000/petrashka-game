@@ -7,7 +7,7 @@ import {gameSessionId} from './game-session.mjs';
 import {openGameStore} from './game-store.mjs';
 import {adminLabels} from '../src/adminTypes.ts';
 import {playerLevel} from '../src/economy.ts';
-import {gameTime} from '../src/world.ts';
+import {gameTime,pollLimits} from '../src/world.ts';
 import {characterNameKey,parseCharacterName} from '../src/characterName.ts';
 import {hospitalQuote} from '../src/hospital.ts';
 import {hospitalCheckoutActive,hospitalPayments} from './hospital-payments.mjs';
@@ -206,7 +206,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      await notifications.preference(id,command.enabled);
     }
     if(command.kind==='vote'){
-     if(typeof command.pollId!=='string'||command.pollId.length!==36||!Number.isInteger(command.choice)||command.choice<0||command.choice>5){
+     if(typeof command.pollId!=='string'||command.pollId.length!==36||!Number.isInteger(command.choice)||command.choice<0||command.choice>=pollLimits.options){
       return json(res,400,{error:'invalid_vote'});
      }
      if(!await store.world.vote(id,command.pollId,command.choice,clock))return json(res,409,{error:'poll_closed'});

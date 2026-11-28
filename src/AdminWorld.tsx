@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {PollResults,remainingTime,useWorldClock} from './GameEvents';
 import {pollLimits,type WorldState} from './world';
 
-export type WorldCommand={kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll';id:string}|{kind:'manualVotes';id:string;counts:number[]};
+export type WorldCommand={kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll';id:string}|{kind:'manualVotes';id:string;counts:number[]};
 function ManualVotes({poll,busy,submit}:{poll:NonNullable<WorldState['poll']>;busy:boolean;submit:(command:WorldCommand)=>Promise<boolean>}){
  const [counts,setCounts]=useState(()=>poll.options.map((_,i)=>String(poll.manualCounts?.[i]??0)));
  const [dirty,setDirty]=useState(false);
@@ -28,6 +28,9 @@ type Props={world?:WorldState;busy:boolean;submit:(command:WorldCommand)=>Promis
 
 export function AdminWorld({world,busy,submit,refresh}:Props){
  const now=useWorldClock(world?.now);
+ const [message,setMessage]=useState('');
+ const [broadcastSent,setBroadcastSent]=useState(false);
+ const broadcastDraft=useRef<{text:string;id:string}|undefined>(undefined);
  const [question,setQuestion]=useState('');
  const [options,setOptions]=useState(['','']);
  const [minutes,setMinutes]=useState('10');
@@ -52,6 +55,22 @@ export function AdminWorld({world,busy,submit,refresh}:Props){
  }
  if(!world)return <p role="status">Загружаем настройки…</p>;
  return <>
+  <form className="admin-edit" onSubmit={async event=>{
+   event.preventDefault();
+   const text=message.trim();
+   if(!text||busy)return;
+   if(broadcastDraft.current?.text!==text)broadcastDraft.current={text,id:crypto.randomUUID()};
+   if(await submit({kind:'broadcast',...broadcastDraft.current})){
+    setMessage('');setBroadcastSent(true);broadcastDraft.current=undefined;
+   }
+  }}>
+   <h3>Сообщение в Telegram всем игрокам</h3>
+   <p>Придёт в чат с ботом игрокам, у которых разрешены и включены сообщения. Под сообщением будет кнопка «🎮 Играть».</p>
+   <label>Текст сообщения<textarea required maxLength={3000} rows={5} disabled={busy} value={message}
+    onChange={event=>{setMessage(event.target.value);setBroadcastSent(false);}}/></label>
+   <button type="submit" disabled={busy||!message.trim()}>Отправить сообщение всем</button>
+   {broadcastSent&&<p role="status">Рассылка добавлена в очередь. Бот отправляет сообщения постепенно.</p>}
+  </form>
   <div className="admin-edit">
    <h3>Пауза для всех игроков</h3>
    <p role="status">{world.paused?'Игра на паузе':'Игра идёт'}</p>

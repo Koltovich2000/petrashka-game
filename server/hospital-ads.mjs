@@ -19,14 +19,14 @@ function progressForStay(state){
 }
 
 export function hospitalAdsStatus(state,config,now){
- if(!config||!state.hospital?.cost)return undefined;
+ if(!config||!state.hospital)return undefined;
  const progress=progressForStay(state);
  return {blockId:config.blockId,watched:progress?.watched??0,pending:Boolean(progress?.attempt&&progress.attempt.expiresAt>now)};
 }
 
 export function startHospitalAd(state,startedAt,now){
  const hospital=state.hospital;
- if(!hospital?.cost||hospital.startedAt!==startedAt)return {state};
+ if(!hospital||hospital.startedAt!==startedAt)return {state};
  const progress=progressForStay(state);
  if(progress?.attempt&&progress.attempt.expiresAt>now)return {state};
  const attempt={id:randomUUID(),issuedAt:now,expiresAt:now+viewingWindow};

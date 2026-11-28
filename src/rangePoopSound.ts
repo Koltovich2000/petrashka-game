@@ -1,4 +1,4 @@
-import {isSoundMuted} from './sound';
+import {trackSoundSource,soundEpoch,isSoundMuted} from './sound';
 import {poopFlightTime} from './RangePoopEffects';
 
 type Kind='hit'|'throw'|'miss';
@@ -40,15 +40,16 @@ export function playPoopSound(kind:Kind,audio:AudioContext,output:AudioNode){
  let index=Math.floor(Math.random()*(last===undefined?count:count-1));
  if(last!==undefined&&index>=last)index++;
  previous[kind]=index;
+ const epoch=soundEpoch();
  const requestedAt=performance.now(),requestedGeneration=generation;
  void load(kind,audio).then(buffer=>{
-  if(generation!==requestedGeneration||document.hidden||isSoundMuted()||audio.state==='closed'||performance.now()-requestedAt>180)return;
+  if(epoch!==soundEpoch()||generation!==requestedGeneration||document.hidden||isSoundMuted()||audio.state==='closed'||performance.now()-requestedAt>180)return;
   const [offset,duration]=clips[kind][index];
-  const source=audio.createBufferSource(),gain=audio.createGain();
+  const source=trackSoundSource(audio.createBufferSource()),gain=audio.createGain();
   source.buffer=buffer;
   // Fit the whoosh to the projectile's flight, with its natural start intact.
   if(kind==='throw')source.playbackRate.value=duration/(poopFlightTime/1000);
-  gain.gain.value=kind==='miss'?.9:kind==='hit'?.8:.55;
+  gain.gain.value=kind==='miss'?.9:kind==='hit'?.56:.385;
   source.connect(gain).connect(output);active.add(source);
   source.onended=()=>{active.delete(source);source.disconnect();gain.disconnect();};
   source.start(audio.currentTime,offset,duration);

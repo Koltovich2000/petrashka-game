@@ -5,6 +5,7 @@ import {gameTime} from '../src/world.ts';
 import {TUTORIAL} from '../src/balance.ts';
 
 export const notificationTables=`
+ CREATE TABLE IF NOT EXISTS petrashka_broadcasts (id TEXT PRIMARY KEY, admin_id TEXT NOT NULL, text TEXT NOT NULL, created_at BIGINT NOT NULL);
  CREATE TABLE IF NOT EXISTS petrashka_notifications (
   player_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, granted INTEGER NOT NULL DEFAULT 0,
   prompted INTEGER NOT NULL DEFAULT 0, enabled_at BIGINT NOT NULL DEFAULT 0, permission_at BIGINT NOT NULL DEFAULT 0,
@@ -99,6 +100,7 @@ function* observe(id,now){
 
 function* validMessage(entry,preference,now){
  const payload=JSON.parse(entry.payload);
+ if(entry.kind==='broadcast')return payload.text;
  const player=yield* currentPlayer(entry.player_id,now);
  if(!player)return null;
  if(entry.kind==='poll'){
@@ -121,6 +123,15 @@ function* validMessage(entry,preference,now){
 
 export function notificationStore(transaction){
  return {
+  broadcast(adminId,id,text,now){return transaction(function*(){
+   const [existing]=yield ['SELECT text FROM petrashka_broadcasts WHERE id=?',id];
+   if(existing){if(existing.text!==text)throw Object.assign(new Error('Broadcast conflict'),{status:409,code:'broadcast_conflict'});return;}
+   yield ['INSERT INTO petrashka_broadcasts VALUES (?,?,?,?)',id,adminId,text,now];
+   yield [`INSERT INTO petrashka_notification_queue(id,player_id,event_key,kind,priority,payload,created_at,available_at)
+    SELECT ? || ':' || n.player_id,n.player_id,?,'broadcast',2,?,?,? FROM petrashka_notifications n
+    INNER JOIN petrashka_players p ON p.id=n.player_id WHERE n.enabled=1 AND n.granted=1`,
+    id,'broadcast:'+id,JSON.stringify({text}),now,now];
+  });},
   status(id){return transaction(function*(){const [row]=yield [readPreference,id];return publicPreference(row??defaults);});},
   grant(id,allowed,at){return transaction(function*(){
    yield [createPreference,id];
