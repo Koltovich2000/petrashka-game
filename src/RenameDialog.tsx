@@ -21,10 +21,13 @@ export function RenameDialog(p:Props){
   if(await p.onRename(parsed))p.onClose();
   else setMessage('Имя не изменено. Проверь имя и попробуй ещё раз.');
  }
- useEffect(()=>{dialog.current?.showModal();},[]);
  useEffect(()=>{
-  if(watched===3&&!automatic.current&&parsed&&parsed!==p.name){automatic.current=true;void save();}
- },[watched]);
+  const node=dialog.current;
+  if(node&&!node.open)node.showModal();
+ },[]);
+ useEffect(()=>{
+  if(!busy&&!inProgress.current&&watched===3&&!automatic.current&&parsed&&parsed!==p.name){automatic.current=true;void save();}
+ },[watched,busy]);
  async function watch(){
   if(inProgress.current||!parsed||parsed===p.name||!p.ads||p.ads.pending)return;
   inProgress.current=true;setBusy(true);setMessage('');
@@ -34,6 +37,9 @@ export function RenameDialog(p:Props){
    const controller=await hospitalAdController(p.ads.blockId);
    attempt=await p.onStart();
    if(!attempt){setMessage('Не удалось начать просмотр. Попробуй ещё раз.');return;}
+   // A modal dialog sits above the SDK overlay and makes its close button inert.
+   // Leave the browser's top layer before showing the ad, retaining the form state.
+   dialog.current?.close();
    const result=await controller.show();
    if(!result.done||result.error){
     await p.onCancel(attempt);setMessage('Досмотри рекламу, чтобы просмотр засчитался.');
@@ -41,7 +47,14 @@ export function RenameDialog(p:Props){
   }catch{
    if(attempt)await p.onCancel(attempt);
    setMessage('Реклама сейчас недоступна. Попробуй позже.');
-  }finally{inProgress.current=false;setBusy(false);}
+  }finally{
+   inProgress.current=false;
+   const node=dialog.current;
+   if(node?.isConnected){
+    if(!node.open)node.showModal();
+    setBusy(false);
+   }
+  }
  }
  return <dialog ref={dialog} className="event-dialog poll-dialog" aria-labelledby="rename-title"
   onCancel={event=>{event.preventDefault();if(!busy)p.onClose();}}>
