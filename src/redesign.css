@@ -209,7 +209,8 @@
 .modern button.room-object:not(.mascot):not(.mini-stats button){position:absolute;z-index:2;background:transparent;border:0;box-shadow:none;border-radius:12px;padding:0;display:flex;align-items:flex-end;justify-content:center}
 .modern button.placed-furniture:not(.mascot):not(.mini-stats button){position:absolute;z-index:4;transform:translate(-50%,-50%);width:85px;padding:0;background:none;border:0;box-shadow:none;touch-action:none}
 .modern button.placed-furniture[data-furniture=tray]:not(.mascot):not(.mini-stats button){width:min(85px,25%)}
-.furniture-art{width:100%;height:auto;display:block;filter:drop-shadow(0 4px 2px #130d21aa)}
+.furniture-art{width:100%;height:auto;display:block;pointer-events:none}
+.furniture-art[data-art-fit]{object-fit:contain}
 .modern .actor-position[class*="activity-"]{transition:transform 1.2s ease-in-out}
 @keyframes foam-bob{50%{transform:translateY(-7px)}}
 .pose-computer .leg{transform:translate(6px,2px) rotate(-68deg) scaleY(.82)}
@@ -316,7 +317,7 @@
 @media(prefers-reduced-motion:reduce){.mascot.pet .layered-character{animation:none}}
 
 .bath-scene-backdrop,.bath-scene-art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.bath-scene-backdrop{background:url('./assets/bare-bath-foam.webp') center/100% 100%}
+.bath-scene-backdrop{z-index:0;background:url('./assets/bare-bath-foam.webp') center/100% 100%}
 .bath-scene-art{z-index:4}
 .bath-phase-soak .actor-position,.bath-phase-soak .floor-shadow{visibility:hidden}
 .modern .scene-walk :is(.actor-position,.floor-shadow){

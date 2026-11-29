@@ -1,5 +1,5 @@
-export const bathDecorReference = {width:1371,height:1147};
-export const bathDecorBounds = {
+const bathDecorReference = {width:1371,height:1147};
+const bathDecorBounds = {
  vanity: {left:418,top:123,width:433,height:505},
  towels: {left:12,top:237,width:233,height:93},
  sconces: {left:408,top:167,width:491,height:130},
@@ -34,5 +34,3 @@ export const decorCatalog=[
  {id:'bathShelf',art:'towels',name:'Полка с полотенцами',location:'bathroom',price:650,level:2,...bathDecorPlacement('towels'),floor:false},
  {id:'bathSconces',art:'sconces',name:'Парные бра для ванной',location:'bathroom',price:1100,level:2,...bathDecorPlacement('sconces'),floor:false},
 ] as const;
-export type DecorItem=typeof decorCatalog[number];
-export type DecorArtName=DecorItem['art'];

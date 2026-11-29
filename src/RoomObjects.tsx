@@ -1,7 +1,7 @@
 import {TUTORIAL} from './balance';
 import {RoomObjectOutline,objectBounds,type RoomObject} from './RoomObjectOutline';
 import type {CSSProperties} from 'react';
-import {FurnitureArt,FurnitureOutline} from './FurnitureArt';
+import {FurnitureArt,FurnitureOutline,SpeakerLights} from './FurnitureArt';
 import {activityReason,furnitureCatalog,type ActivityKind,type Location} from './activities';
 import {blocked,type Game} from './game';
 interface Props{speakerPlaying:boolean;onSpeaker:()=>void;game:Game;location:Location;onActivity:(a:ActivityKind)=>void;onSleep:()=>void;onWake:()=>void;onDoor:()=>void;doorDisabled:boolean;holdingDumbbells:boolean}
@@ -18,7 +18,10 @@ export function RoomObjects({speakerPlaying,onSpeaker,game,location,onActivity,o
   const style:CSSProperties={left:item.x*100+'%',top:item.y*100+'%'};
   const scalesWithRoom='height' in item;
   if(scalesWithRoom)style.height=item.height+'%';
-  if('width' in item)style.width=scalesWithRoom?`${item.width}%`:`min(${item.width}%, ${item.width*.85}cqh)`;
+  if('width' in item){
+   style.width=`${item.width}%`;
+   if(!scalesWithRoom)style.maxWidth=`${item.width*.85}cqh`;
+  }
   const art=<FurnitureArt kind={item.id}/>;
   const speaker=item.id==='hallSpeaker';
   if(decor&&!speaker)return <div key={item.id} className="apartment-decor" style={style} data-decor={item.id} data-room-sized={scalesWithRoom||undefined} data-dog-obstacle={item.floor||undefined} aria-hidden="true">{art}</div>;
@@ -28,6 +31,7 @@ export function RoomObjects({speakerPlaying,onSpeaker,game,location,onActivity,o
    title={decor?item.name:activityReason(game,item.id)||item.name}
    onClick={()=>{if(speaker)onSpeaker();else if(!decor)onActivity(item.id);}}>
    {art}
+   {speaker&&speakerPlaying&&<SpeakerLights/>}
    {!decor&&<FurnitureOutline kind={item.id}/>}
   </button>;
  })}

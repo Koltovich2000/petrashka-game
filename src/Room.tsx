@@ -84,7 +84,8 @@ export function Room(p:Props){
   });
   return ()=>{backgrounds.length=0;};
  },[]);
- const stage=useRef<HTMLElement>(null);const actor=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
+ const stage=useRef<HTMLElement>(null);const actor=useRef<HTMLDivElement>(null);
+ const floorShadow=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
  useHeldVoice(motion.phase==='dragging',p.active);
  const dogBallPartner=useRef<DogBallPartner>(null);
  const floorMesses=useRef<HTMLDivElement>(null);
@@ -102,13 +103,15 @@ export function Room(p:Props){
  const hold=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);const raf=useRef(0);
  function bounds(){const r=stage.current!.getBoundingClientRect();const size=actor.current!.offsetWidth;return {limit:Math.max(0,(r.width-size)/2),top:-Math.max(0,r.height-size-110),r};}
  function paintMotion(){
-  const node=stage.current,s=m.current;
-  if(!node)return;
-  node.style.setProperty('--motion-x',`${s.x}px`);
-  node.style.setProperty('--motion-y',`${s.y}px`);
-  node.style.setProperty('--motion-tilt',`${s.tilt}deg`);
-  node.style.setProperty('--shadow-scale',String(Math.max(.45,1+s.y/400)));
-  node.style.setProperty('--shadow-opacity',String(Math.max(.15,.55+s.y/500)));
+  const {x,y,tilt}=m.current;
+  const actorStyle=actor.current?.style;
+  actorStyle?.setProperty('--motion-x',`${x}px`);
+  actorStyle?.setProperty('--motion-y',`${y}px`);
+  actorStyle?.setProperty('--motion-tilt',`${tilt}deg`);
+  const shadowStyle=floorShadow.current?.style;
+  shadowStyle?.setProperty('--motion-x',`${x}px`);
+  shadowStyle?.setProperty('--shadow-scale',String(Math.max(.45,1+y/400)));
+  shadowStyle?.setProperty('--shadow-opacity',String(Math.max(.15,.55+y/500)));
  }
  function reset(){cancelAnimationFrame(raf.current);raf.current=0;clearTimeout(hold.current);pointer.current=null;m.current=resting();target.current={x:0,y:0};paintMotion();setMotion({...m.current});props.current.onBusy(false);}
  function walkToDoor(){
@@ -401,7 +404,7 @@ export function Room(p:Props){
    {mess?.kind==='pee'?<PixelPuddle/>:<PixelPoop/>}{isScrubbing&&<><i/><i/></>}
   </button>;
  })}</div>}
- <div className="floor-shadow" aria-hidden="true" style={{transform:toiletOnFloor?undefined:`translate(calc(-50% + var(--motion-x,0px) + ${actionKind==='ball'||actionKind==='dumbbells'?activityOffset:0}px),${actionKind==='dumbbells'?activityY:0}px) scale(var(--shadow-scale,1))`,opacity:'var(--shadow-opacity,.55)'}}/>
+ <div ref={floorShadow} className="floor-shadow" aria-hidden="true" style={{transform:toiletOnFloor?undefined:`translate(calc(-50% + var(--motion-x,0px) + ${actionKind==='ball'||actionKind==='dumbbells'?activityOffset:0}px),${actionKind==='dumbbells'?activityY:0}px) scale(var(--shadow-scale,1))`,opacity:'var(--shadow-opacity,.55)'}}/>
  <div ref={actor} className={'actor-position motion-'+motion.phase+(actionKind?' activity-'+actionKind:'')+(p.sleeping?' activity-sleep':'')+(p.state==='faint'?' is-dead':'')} style={{'--x':`calc(var(--motion-x,0px) + ${activityOffset}px)`,'--y':`calc(var(--motion-y,0px) + ${activityY}px)`,'--tilt':'var(--motion-tilt,0deg)','--direction':motion.direction,'--clean-facing':cleanFacing,'--hit-x':`${(reactions[hit].cell%3)*50}%`,'--hit-y':`${Math.floor(reactions[hit].cell/3)*50}%`} as CSSProperties}>
  {showActivity&&actionKind!=='tray'&&!bathAction&&!toiletPhase&&<div className={`actor-activity${training?' training-cancel':''}`}>
   {!training&&<><strong>{statusLabel}</strong>
