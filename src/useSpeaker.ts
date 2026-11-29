@@ -25,7 +25,7 @@ export function useSpeaker(owned:boolean){
  useEffect(()=>{if(!owned)player.current?.stop();},[owned]);
  function toggle(){
   if(!owned)return;
-  if(playing){player.current?.stop();return;}
+  if(playing){player.current?.fadeOut();return;}
   const audio=getSoundContext();
   if(!audio){setError('Включи звук в игре, затем нажми колонку.');return;}
   player.current??=new SpeakerPlayer(audio,(value,message)=>{setPlaying(value);setError(message??'');});
@@ -33,3 +33,5 @@ export function useSpeaker(owned:boolean){
  }
  return {playing,error,toggle};
 }
+
+export type SpeakerControls=ReturnType<typeof useSpeaker>;

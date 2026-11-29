@@ -19,7 +19,7 @@ import {useRangePieces} from './useRangePieces';
 import {useRangeTraps} from './useRangeTraps';
 import {playBatImpact,playImpactRecording,playSawCloth,playTrapRecording,prepareTrapRecording} from './rangeTrapSound';
 import {makeRangeBurst,RangeBursts,RangeTrapActors,RangeTrapPanel,type RangeBurstEffect} from './RangeTrapEffects';
-import {poopFlightTime,RangePoopProjectile,RangePoopSplat,type PoopThrow} from './RangePoopEffects';
+import {poopFlightTime,RangePoopIcon,RangePoopProjectile,RangePoopSplat,type PoopThrow} from './RangePoopEffects';
 import type {Outfit} from './wardrobe';
 import type {HairWetness} from './hair';
 import './range.css';
@@ -40,7 +40,7 @@ type Damage={
 };
 type Target=Pick<Damage,'bodyPart'|'layer'|'x'|'y'>&{clientX?:number;clientY?:number;aimX?:number;aimY?:number};
 
-const weapons=[{id:'pistol',name:'Пистолет',action:'Выстрелить'},{id:'bat',name:'Бита',action:'Ударить битой'},{id:'poop',name:'Говно',action:'Бросить говно'},{id:'water',name:'Водяной пистолет',action:'Поливать'}] as const;
+const weapons=[{id:'pistol',name:'Пистолет',action:'Выстрелить'},{id:'bat',name:'Бита',action:'Ударить битой'},{id:'poop',name:'Какашки',action:'Бросить какашки'},{id:'water',name:'Водяной пистолет',action:'Поливать'}] as const;
 const poopWeaponIndex=weapons.findIndex(weapon=>weapon.id==='poop');
 const timedTrapRecordings={saw:'saw-motor',fan:'fan',weight:'weight-fall'} as const;
 type TimedTrap=keyof typeof timedTrapRecordings;
@@ -622,7 +622,7 @@ export function RangeScreen({outfit,wetness,onHairPaint,onSurfacePaint,onSprayEn
       if(target&&!event.repeat)spray.startKeyboard(target.x,target.y);
      }} onKeyUp={event=>{if(event.key===' '||event.key==='Enter')spray.stopKeyboard();}} onBlur={spray.stopKeyboard}>
      <WaterGunArt/><span>{weapon.name}<small>Зажми экран, чтобы поливать</small></span>
-    </button>:<button className="range-keyboard-attack" type="button" onClick={()=>attack({x:50,y:60,layer:'torso',bodyPart:'belly'})} aria-label={`${weapon.action} в центр туловища`}>{weapon.name}</button>}
+    </button>:<button className="range-keyboard-attack range-water-selector" type="button" onClick={()=>attack({x:50,y:60,layer:'torso',bodyPart:'belly'})} aria-label={`${weapon.action} в центр туловища`}>{weapon.id==='poop'?<RangePoopIcon/>:<WeaponArt weapon={weapon.id}/>}<span>{weapon.name}</span></button>}
     <button type="button" aria-label="Следующее оружие" onClick={()=>selectWeapon((selected+1)%weapons.length)}>›</button>
    </div>
   </div>

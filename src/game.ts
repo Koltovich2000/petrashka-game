@@ -104,7 +104,7 @@ export function advance(g:Game,now=Date.now(),offline=false):Game{
 }
 export function cancelActivity(g:Game,now=Date.now()):Game{
  const time=Math.max(now,g.updated);
- if(g.health===0)return g;
+ if(g.health===0||g.roomAction?.kind==='tray')return g;
  const end=g.roomAction?.ends??g.restUntil;
  const untimed=g.roomAction?.ends===null;
  if(!untimed&&(end==null||time>=end))return g;
@@ -112,16 +112,17 @@ export function cancelActivity(g:Game,now=Date.now()):Game{
  const bathed=s.roomAction?.kind==='bath'&&time-s.roomAction.started>=BATH_READY_AT;
  return {...s,updated:time,roomAction:null,restUntil:null,hairWashedAt:bathed?time:s.hairWashedAt};
 }
-export const COOLDOWNS:Record<Action,number>={feed:30000,pet:0,sleep:0,heal:60000,wash:45000,play:30000};
+export const COOLDOWNS:Record<Action,number>={feed:0,pet:0,sleep:0,heal:60000,wash:45000,play:30000};
 export function blocked(g:Game,action:Action):string{
  if(g.health===0)return 'Петрашка в больнице';
  if(g.sleepUntil!==null)return 'Сначала разбудите Петрашку';
+ if(g.roomAction?.kind==='tray')return 'Собака пользуется лотком';
  if(action==='sleep'&&g.tutorial===TUTORIAL.done)return '';
  if(g.restUntil!==null)return 'Петрашка отдыхает';
  if(g.roomAction)return 'Петрашка занят: '+activities[g.roomAction.kind].name.toLowerCase();
  if(g.tutorial<TUTORIAL.done){const expected:Partial<Record<number,Action>>={[TUTORIAL.sandwich]:'feed',[TUTORIAL.noodles]:'feed',[TUTORIAL.bath]:'wash',[TUTORIAL.sleep]:'sleep'};if(expected[g.tutorial]!==action)return 'Сначала выполните задание обучения';}
  const left=Math.ceil((g.cooldowns[action]-g.updated)/1000);
- if(action!=='pet'&&g.tutorial===TUTORIAL.done&&left>0)return `Ещё ${left} сек.`;
+ if(action!=='pet'&&action!=='feed'&&g.tutorial===TUTORIAL.done&&left>0)return `Ещё ${left} сек.`;
  if(action==='play'&&g.energy<10)return 'Нужно 10 энергии';
  return '';
 }

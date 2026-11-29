@@ -4,7 +4,7 @@ import {furnitureCatalog,activities,locationIds,locationLabels,type FurnitureId}
 import {maxCharacterNameLength,parseCharacterName} from './characterName';
 import {playerLevel,rubles} from './economy';
 import type {Game} from './game';
-import {FurnitureArt} from './FurnitureArt';
+import {ShopFurnitureArt} from './ShopFurnitureArt';
 import {dogFoodPrice,dogReclaimPrice} from './dogSchedule';
 import {DogArt} from './Dog';
 
@@ -85,9 +85,9 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
     <button type="button" disabled={!canShop||game.economy.balance<dogFoodPrice} onClick={onBuyDogFood}>Купить корм · {rubles(dogFoodPrice)}</button>
    </article>}
   </div>
-  <h2>Обустроить квартиру</h2>
+  <h2>Мебель и декор</h2>
   {purchaseMessage&&<p role="status">{purchaseMessage}</p>}
-  <p className="muted">Покупки сразу появляются в нужной комнате. Нажми «Обустроить» в комнате, чтобы передвинуть предмет.</p>
+  <p className="muted">Покупки появляются на постоянных местах в указанной комнате.</p>
   {locationIds.map(location=><section className="shop-room" key={location}>
    <h3>{locationLabels[location]}</h3>
    <div className="furniture-catalog">{furnitureCatalog.filter(item=>item.location===location).map(item=>{
@@ -102,7 +102,7 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
      : poor ? `Нужно ${rubles(item.price)}`
      : `Купить · ${rubles(item.price)}`;
     return <article key={item.id}>
-     <FurnitureArt kind={item.id}/>
+     <ShopFurnitureArt kind={item.id}/>
      <h4>{item.name}</h4>
      {item.id==='hallSpeaker'&&<p>Случайный плейлист с плавными переходами. Нажми колонку в зале, чтобы включить или выключить музыку.</p>}
      {activity&&<p>{activity.minutes} мин. · ⚡ −{activity.energy} · 🍔 −{activity.food} · 🫧 −{activity.hygiene} · ☺ +{activity.mood}{activity.fitness>0&&` · Физподготовка +${activity.fitness} XP`}</p>}

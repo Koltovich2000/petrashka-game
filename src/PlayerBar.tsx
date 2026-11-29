@@ -5,7 +5,7 @@ import {PixelIcon} from './PixelIcon';
 import {AvatarHeadArt} from './AvatarHeadArt';
 import type {HairWetness} from './hair';
 
-export function PlayerBar({name,level,xp,balance,wetness,onHelp,onTasks,taskReward,onRename}:{name:string;level:number;xp:number;balance:number;wetness:HairWetness;onHelp:()=>void;onTasks?:()=>void;taskReward?:boolean;onRename?:()=>void}){
+export function PlayerBar({name,level,xp,balance,wetness,onHelp,onRename}:{name:string;level:number;xp:number;balance:number;wetness:HairWetness;onHelp:()=>void;onRename?:()=>void}){
  const {progress,required,max}=xpProgress(xp);
  return <header className="player-bar">
   <AvatarHeadArt className="player-portrait" wetness={wetness} aria-hidden="true"/>
@@ -17,7 +17,6 @@ export function PlayerBar({name,level,xp,balance,wetness,onHelp,onTasks,taskRewa
    </div></div>
   </div>
   <div className="player-wallet"><PixelIcon kind="money"/><strong>{rubles(balance)}</strong></div>
-  {onTasks&&<button type="button" className="player-help player-tasks" aria-label={taskReward?'Ежедневные задания, есть награда':'Ежедневные задания'} onClick={onTasks}><GameIcon name="tasks"/>{taskReward&&<span className="task-reward-mark" aria-hidden="true">✓</span>}</button>}
   <button className="player-help" aria-label="Настройки" onClick={onHelp}>⚙</button>
  </header>;
 }

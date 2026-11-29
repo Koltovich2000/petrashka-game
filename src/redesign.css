@@ -208,9 +208,8 @@
 .activity-status{padding:9px;margin:0;border:1px solid #a998dc;border-radius:12px;background:#242a46;font-size:13px}
 .modern button.room-object:not(.mascot):not(.mini-stats button){position:absolute;z-index:2;background:transparent;border:0;box-shadow:none;border-radius:12px;padding:0;display:flex;align-items:flex-end;justify-content:center}
 .modern button.placed-furniture:not(.mascot):not(.mini-stats button){position:absolute;z-index:4;transform:translate(-50%,-50%);width:85px;padding:0;background:none;border:0;box-shadow:none;touch-action:none}
+.modern button.placed-furniture[data-furniture=tray]:not(.mascot):not(.mini-stats button){width:min(85px,25%)}
 .furniture-art{width:100%;height:auto;display:block;filter:drop-shadow(0 4px 2px #130d21aa)}
-.modern button.placed-furniture.arranging{cursor:move}
-.modern button.arrange-toggle:not(.mascot):not(.mini-stats button){position:absolute;top:47px;right:8px;z-index:12;padding:6px;font-size:10px}
 .modern .actor-position[class*="activity-"]{transition:transform 1.2s ease-in-out}
 @keyframes foam-bob{50%{transform:translateY(-7px)}}
 .pose-computer .leg{transform:translate(6px,2px) rotate(-68deg) scaleY(.82)}
@@ -221,8 +220,8 @@
 .toilet-spark{position:absolute;left:41%;top:78%;color:#f9d864;transform:rotate(75deg);animation:wet-drip 1s steps(5) infinite;pointer-events:none}
 .furniture-catalog{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
 .furniture-catalog article{display:flex;flex-direction:column;background:#262a45;border:1px solid #65638b;border-radius:17px;padding:14px}
-.furniture-catalog .furniture-art{width:100%;height:100px;margin:auto}
-.furniture-catalog .furniture-art[data-decor-art=curtains]{max-width:116px}
+.shop-furniture-preview{height:clamp(112px,28vw,168px);display:grid;place-items:center}
+.shop-furniture-preview :is(.furniture-art,.shop-furniture-picture){display:block;width:100%;height:100%}
 .furniture-catalog :is(h3,h4){margin:12px 0;font-size:17px;overflow-wrap:anywhere}
 .furniture-catalog p{margin:0 0 12px;font-size:12px;color:#c5c6dc}
 .furniture-catalog button{padding:10px;width:100%;margin-top:auto}
@@ -243,11 +242,8 @@
  filter:drop-shadow(0 0 4px #ffc97088);
 }
 .room-object-outline path{fill:#ffd99a19;stroke:#ffdda8;stroke-width:1.5px;stroke-linejoin:round}
-.modern button.room-object:not(.mascot):not(.mini-stats button):is(:focus-visible,:active){outline:none}
-.room-object:not(:disabled):is(:hover,:focus-visible,:active) .room-object-outline{opacity:1}
-.modern .placed-furniture:not(:disabled):is(:hover,:focus-visible,:active,.arranging) .furniture-art{
- filter:brightness(1.16) drop-shadow(0 0 5px #ffdcab66);
-}
+.modern button:is(.room-object,.placed-furniture):not(.mascot):not(.mini-stats button):is(:focus-visible,:active){outline:none}
+:is(.room-object,.placed-furniture):not(:disabled):is(:hover,:focus-visible,:active) .room-object-outline{opacity:1}
 .actor-activity{
  position:absolute;left:50%;bottom:calc(100% + 11px);transform:translateX(-50%);
  z-index:7;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;

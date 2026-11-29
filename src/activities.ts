@@ -7,13 +7,16 @@ export type Location=typeof locationIds[number];
 export const locationLabels:Record<Location,string>={room:'Комната',bathroom:'Ванная',hallway:'Прихожая',hall:'Зал'};
 export function isLocation(value:unknown):value is Location{return locationIds.some(id=>id===value);}
 export const activityFurniture=[
- {id:'yoga',name:'Коврик для йоги',price:1800,level:3,location:'hall',x:.24,y:.86,icon:'🧘'},
- {id:'dumbbells',name:'Гантели',price:3000,level:5,location:'hall',x:.78,y:.78,icon:'🏋️'},
- {id:'tray',name:'Лоток для животных',price:2800,level:8,location:'bathroom',x:.29,y:.77,icon:'🐾'},
+ {id:'yoga',name:'Коврик для йоги',price:1800,level:3,location:'hall',x:.218,y:.812,width:23,height:7.7,icon:'🧘'},
+ {id:'dumbbells',name:'Гантели',price:3000,level:5,location:'hall',x:.78,y:.814,width:19.5,height:10.5,icon:'🏋️'},
+ {id:'tray',name:'Лоток для животных',price:2800,level:8,location:'bathroom',x:.16,y:.725,icon:'🐾'},
 ] as const;
 export const furnitureCatalog=[...activityFurniture,...decorCatalog] as const;
 export type FurnitureId=typeof furnitureCatalog[number]['id'];
 export type Furniture=Partial<Record<FurnitureId,{x:number;y:number}>>;
+export const dogTrayWalkMs=1_100;
+export const dogTrayUseMs=5_000;
+const dogTrayDuration=dogTrayWalkMs+dogTrayUseMs;
 export const activities={
  clean:{name:'Убирает пол',location:'room',minutes:.05,energy:0,food:0,hygiene:0,mood:0,fitness:0,minEnergy:0,minFood:0},
  bath:{name:'Моется',location:'bathroom',minutes:null,energy:2,food:0,hygiene:0,mood:0,fitness:0,minEnergy:0,minFood:0},
@@ -22,7 +25,7 @@ export const activities={
  computer:{name:'Играет за компьютером',location:'room',minutes:10,energy:10,food:4,hygiene:1,mood:12,fitness:0,minEnergy:15,minFood:10},
  yoga:{name:'Занимается йогой',location:'hall',minutes:10,energy:8,food:5,hygiene:2,mood:8,fitness:6,minEnergy:13,minFood:15},
  dumbbells:{name:'Тренируется с гантелями',location:'hall',minutes:10,energy:18,food:12,hygiene:8,mood:3,fitness:10,minEnergy:23,minFood:30},
- tray:{name:'Проверяет лоток',location:'bathroom',minutes:1,energy:0,food:0,hygiene:12,mood:10,fitness:0,minEnergy:0,minFood:0},
+ tray:{name:'Собака пользуется лотком',location:'bathroom',minutes:dogTrayDuration/60_000,energy:0,food:0,hygiene:12,mood:10,fitness:0,minEnergy:0,minFood:0},
 } as const;
 export type ActivityKind=keyof typeof activities;
 type TimedActivity=Exclude<ActivityKind,'bath'|'ball'|'yoga'>;
@@ -47,6 +50,7 @@ export function activityReason(g:Game,kind:ActivityKind,location?:Location,dogMe
  if(g.tutorial<TUTORIAL.done&&kind!=='clean'&&!(g.tutorial===TUTORIAL.bath&&kind==='bath'))return 'Сначала выполните задание обучения';
  if(kind==='clean'&&!canClean(g,location,dogMessAt))return 'Пол уже чистый';
  if(furnitureCatalog.some(i=>i.id===kind)&&!g.furniture[kind as FurnitureId])return 'Сначала купите предмет в магазине';
+ if(kind==='tray'&&!g.dog)return 'Для лотка нужна собака';
  if(kind==='ball')return blocked(g,'play');
  const a=activities[kind];
  if(g.energy<a.minEnergy)return `Нужно ${a.minEnergy} энергии (не хватает ${Math.ceil(a.minEnergy-g.energy)})`;
@@ -65,7 +69,7 @@ export function startActivity(g:Game,kind:ActivityKind,now=Date.now(),location?:
  const roomAction:RoomAction=kind==='bath'?{...session,kind,ends:null}
   :kind==='ball'?{...session,kind,ends:null,returns:0}
   :kind==='yoga'?{...session,kind,ends:s.updated+activities.yoga.minutes*60000,yogaSeed:Math.floor(Math.random()*2**32)}
-  :{...session,kind,ends:s.updated+activities[kind].minutes*60000,
+  :{...session,kind,ends:s.updated+(kind==='tray'?dogTrayDuration:activities[kind].minutes*60000),
    ...(kind==='clean'?{cleanupLocation:location,...(dogMessAt===undefined?{}:{cleanupDogMessAt:dogMessAt})}:{})};
  return {...s,cooldowns,energy:changeStat(s,'energy',-a.energy),food:changeStat(s,'food',-a.food),hygiene:changeStat(s,'hygiene',-a.hygiene),roomAction};
 }
@@ -84,6 +88,7 @@ export function parseRoomAction(raw:unknown,g:Game):RoomAction|null{
    ?{...action,kind,ends,returns}:null;
  }
  if(kind==='clean'&&(!isLocation(action.cleanupLocation)||!canClean(g,action.cleanupLocation,action.cleanupDogMessAt)))return null;
+ if(kind==='tray'&&(ends===started+60_000||ends===started+dogTrayDuration))return {id,kind,started,ends:started+dogTrayDuration,bonus};
  if(ends!==started+activities[kind].minutes*60000)return null;
  if(kind==='toilet')return {id,kind,started,ends,bonus};
  if(kind==='yoga'){
@@ -126,21 +131,13 @@ export function buyFurniture(g:Game,id:FurnitureId):Game{
  if(!item||g.health===0||g.tutorial<TUTORIAL.done||g.furniture[id]||g.economy.balance<item.price||playerLevel(g.economy.xp)<item.level||(id==='tray'&&!g.dog))return g;
  return {...g,economy:{...g.economy,balance:g.economy.balance-item.price},furniture:{...g.furniture,[id]:{x:item.x,y:item.y}},furnitureCosts:{...g.furnitureCosts,[id]:item.price}};
 }
-const furnitureBounds:Record<typeof activityFurniture[number]['id'],[number,number,number,number]>={
- yoga:[.2,.30,.82,.90], dumbbells:[.72,.84,.74,.80], tray:[.26,.34,.73,.80],
-};
-export function placement(id:FurnitureId,x:number,y:number){
- const [minX,maxX,minY,maxY]=decorCatalog.find(item=>item.id===id)?.bounds??furnitureBounds[id as keyof typeof furnitureBounds];
- return {x:Math.max(minX,Math.min(maxX,x)),y:Math.max(minY,Math.min(maxY,y))};
-}
-export function moveFurniture(g:Game,id:FurnitureId,x:number,y:number,location?:Location):Game{
- const item=furnitureCatalog.find(item=>item.id===id);
- if(!item||(location!==undefined&&item.location!==location))return g;
- if(!g.furniture[id]||g.health===0||g.roomAction||g.restUntil!==null||g.sleepUntil!==null||!Number.isFinite(x)||!Number.isFinite(y))return g;
- return {...g,furniture:{...g.furniture,[id]:placement(id,x,y)}};
-}
 export function parseFurniture(raw:unknown):Furniture{
- const result:Furniture={};if(!raw||typeof raw!=='object')return result;
- for(const i of furnitureCatalog){const point=(raw as Furniture)[i.id];if(point&&Number.isFinite(point.x)&&Number.isFinite(point.y))result[i.id]=placement(i.id,point.x,point.y);}
+ const result:Furniture={};
+ if(!raw||typeof raw!=='object')return result;
+ for(const item of furnitureCatalog){
+  if(Object.hasOwn(raw,item.id)&&(raw as Furniture)[item.id]){
+   result[item.id]={x:item.x,y:item.y};
+  }
+ }
  return result;
 }

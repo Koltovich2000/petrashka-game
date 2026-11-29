@@ -1,14 +1,20 @@
 import {useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type CSSProperties,type Ref} from 'react';
-import type {Location} from './activities';
+import {dogTrayUseMs,dogTrayWalkMs,type Location} from './activities';
+import {gameNow} from './gameClock';
 import {dogPointAt,dogRoute,measureDogRoute,type GroundPoint} from './dogNavigation';
 import {dogIsSleepingAt,dogVisitAt,dogVisitDuration} from './dogSchedule';
 import {unlockSound} from './sound';
 import {playRoomSound,prepareRoomSound} from './roomSoundEffects';
 
-type DogArtProps={sitting?:boolean;barking?:boolean;barkKey?:number;happy?:boolean;angry?:boolean;preview?:boolean};
+type DogArtProps={sitting?:boolean;barking?:boolean;barkKey?:number;happy?:boolean;angry?:boolean;preview?:boolean;usingTray?:boolean};
 
-export function DogArt({sitting=false,barking=false,barkKey,happy=false,angry=false,preview=false}:DogArtProps){
+export function DogArt({sitting=false,barking=false,barkKey,happy=false,angry=false,preview=false,usingTray=false}:DogArtProps){
  return <svg className="dog-art" viewBox="0 0 84 62" shapeRendering="crispEdges" aria-hidden="true">
+  {usingTray&&<g className="dog-tray-stream" fill="none" strokeLinecap="round">
+   <path d="M27 43Q16 45 12 59" stroke="#b97c20" strokeWidth="3.5"/>
+   <path d="M27 43Q16 45 12 59" stroke="#ffdf61" strokeWidth="2"/>
+   <path className="dog-tray-splash" d="M12 59L7 55M12 59L15 55" stroke="#ffdf61" strokeWidth="1.5"/>
+  </g>}
   <g stroke="#2d2035" strokeWidth="2.6" strokeLinejoin="miter">
    <path className="dog-tail" fill="#b46b3c"
     d="M28 39H21L15 35 10 29V21L13 18H16L19 22 17 26 19 30 25 32H30Z"/>
@@ -18,7 +24,9 @@ export function DogArt({sitting=false,barking=false,barkKey,happy=false,angry=fa
      <path className="dog-leg dog-leg-back" fill="#a45b35"
       d="M35 42L30 49 31 53 38 55 42 51 39 45ZM52 42L54 50 58 54H63L64 50 59 43Z"/>
      <path className="dog-leg dog-leg-front" fill="#e69a54"
-      d="M28 43L25 48 20 51V55L25 56 31 51 35 46ZM45 43V49L48 56 53 57 56 54 54 49 53 44Z"/>
+      d={usingTray
+       ?'M28 43L21 46 16 43 13 46 17 51H23L34 46ZM45 43V49L48 56 53 57 56 54 54 49 53 44Z'
+       :'M28 43L25 48 20 51V55L25 56 31 51 35 46ZM45 43V49L48 56 53 57 56 54 54 49 53 44Z'}/>
     </>}
    <path fill="#d78a46" d="M26 37L33 32 43 31 54 33 60 39 56 46 50 49H36L28 46 24 42Z"/>
    <path fill="#f3ae63" stroke="none" d="M28 38L34 34H45L49 37 44 41H30L26 40Z"/>
@@ -74,16 +82,41 @@ export type DogBallPartner={preparePass:(fromX:number,flightMs:number)=>DogHeade
 const obstacleSelector='.placed-furniture,[data-dog-obstacle]';
 const movementTime=(elapsed:number)=>elapsed-Math.max(0,Math.min(elapsed,resumeAt)-sitAt);
 
-export function Dog({updated,wallTime,location,active,ballPartner}:{updated:number;wallTime:number;location:Location;active:boolean;ballPartner:Ref<DogBallPartner>}){
+type TrayVisit={started:number;x:number;y:number};
+export function Dog({updated,wallTime,location,active,ballPartner,trayVisit}:{updated:number;wallTime:number;location:Location;active:boolean;ballPartner:Ref<DogBallPartner>;trayVisit?:TrayVisit}){
  useEffect(()=>{
   for(const kind of ['dog-bark','dog-happy'] as const)void prepareRoomSound(kind).catch(()=>{});
   window.addEventListener('pointerdown',unlockSound,{once:true});
   return()=>window.removeEventListener('pointerdown',unlockSound);
  },[]);
- if(dogIsSleepingAt(wallTime))return <NightDog location={location} active={active}/>;
+ const trayScene=active&&trayVisit&&<TrayDog key={trayVisit.started} visit={trayVisit}/>;
+ if(dogIsSleepingAt(wallTime))return <><NightDog location={location} active={active&&!trayVisit}/>{trayScene}</>;
+ if(trayVisit)return trayScene;
  const visit=dogVisitAt(updated);
  if(!active||location!==visit.location)return null;
  return <DogVisit key={visit.index} elapsed={visit.elapsed} reverse={visit.index%8>=4} location={location} ballPartner={ballPartner}/>;
+}
+
+function TrayDog({visit}:{visit:TrayVisit}){
+ const elapsed=()=>Math.max(0,gameNow()-visit.started);
+ const [initialElapsed]=useState(elapsed);
+ const [phase,setPhase]=useState<'run'|'use'|'done'>('run');
+ useLayoutEffect(()=>{
+  const now=elapsed();
+  const end=dogTrayWalkMs+dogTrayUseMs;
+  setPhase(now>=end?'done':now>=dogTrayWalkMs?'use':'run');
+  const arrival=now<dogTrayWalkMs?window.setTimeout(()=>setPhase('use'),dogTrayWalkMs-now):undefined;
+  const finish=now<end?window.setTimeout(()=>setPhase('done'),end-now):undefined;
+  return()=>{window.clearTimeout(arrival);window.clearTimeout(finish);};
+ },[visit.started]);
+ if(phase==='done')return null;
+ const style={
+  '--tray-dog-x':`${visit.x*100}%`,'--tray-dog-y':`${visit.y*100}%`,
+  '--tray-dog-walk':`${dogTrayWalkMs}ms`,'--tray-dog-delay':`-${initialElapsed}ms`,
+ } as CSSProperties;
+ return <div className="room-dog tray-dog" data-pose={phase} style={style} aria-hidden="true">
+  <DogArt usingTray={phase==='use'}/>
+ </div>;
 }
 
 const nightBarkDuration=5_000;

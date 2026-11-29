@@ -5,6 +5,7 @@ import {BALANCE,TUTORIAL,type FoodId} from './balance';
 import {beds} from './property';
 import {FoodTray} from './FoodTray';
 import {Room} from './Room';
+import type {SpeakerControls} from './useSpeaker';
 import {GameIcon} from './GameIcon';
 import {dogHungerLimit,dogSatiety,dogShelterAfter} from './dogSchedule';
 import {remainingTime} from './GameEvents';
@@ -58,14 +59,15 @@ function careGuide(game:Game,location:Location,feeding:boolean){
 }
 
 interface Props {
- onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>void;onMove:(id:FurnitureId,x:number,y:number)=>void;
+ onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>void;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;onFeedDog:()=>void;
+ onTasks:()=>void; speaker:SpeakerControls;
  location:Location;onLocationChange:(location:Location)=>void; active:boolean; wallTime:number; game:Game; outfit:Outfit; effect:string; gain:string; eatenFood:FoodId|null;
  motionBusy:boolean; interact:(action:Action,food?:FoodId)=>void; setMotionBusy:(busy:boolean)=>void; onWake:()=>void;
  guideRoot?:RefObject<HTMLDivElement|null>;
 }
 
-export function HomeScreen({location,onLocationChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onMove,onFeedDog,guideRoot}:Props){
+export function HomeScreen({location,onLocationChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onTasks,speaker,guideRoot}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
  const [openStat,setOpenStat]=useState<Stat|null>(null);
  const statDeck=useRef<HTMLElement>(null);
@@ -158,6 +160,7 @@ export function HomeScreen({location,onLocationChange,active,wallTime,game,outfi
    })}
   </div>
  </div>;
+ const taskReward=Boolean(game.dailyRewards?.length);
  const statHud=<section ref={statDeck} className="stat-deck" aria-label="Показатели Петрашки">
   {stats.map(({key,label,color})=>{
    const value=`${Math.floor(game[key])}%`;
@@ -175,9 +178,14 @@ export function HomeScreen({location,onLocationChange,active,wallTime,game,outfi
     </div>}
    </div>;
   })}
+  <button type="button" className="player-tasks" aria-label={taskReward?'Ежедневные задания, есть награда':'Ежедневные задания'}
+   onClick={()=>{setOpenStat(null);onTasks();}}>
+   <GameIcon name="tasks"/>
+   {taskReward&&<span className="task-reward-mark" aria-hidden="true">✓</span>}
+  </button>
  </section>;
  return <div className="home-layout">
-  <Room statHud={statHud} playTray={playTray} location={location} onLocationChange={onLocationChange} onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} onMove={onMove} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
+  <Room speaker={speaker} statHud={statHud} playTray={playTray} location={location} onLocationChange={onLocationChange} onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
   {dogCare&&dogFoodLevel!==null&&<section className="dog-care-panel" aria-label="Уход за собакой">
    <div><strong>{dogCare.name?<><bdi>{dogCare.name}</bdi> · сытость</>:'Сытость собаки'} {dogFoodLevel}%</strong>
     <progress aria-label="Сытость собаки" value={dogFoodLevel} max={100}/>

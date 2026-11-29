@@ -1,3 +1,4 @@
+.modern .home-layout .photo-room{container-type:size}
 .modern .photo-room[data-location=hall] .location-photo{
  background:#302349 url('./assets/bare-hall.webp') center / 100% 100% no-repeat
 }
@@ -11,18 +12,13 @@
  position:absolute;z-index:2;translate:-50% -100%;pointer-events:none;
  filter:var(--scene-filter)
 }
-.modern button.apartment-decor.arranging:not(.mascot):not(.mini-stats button){
- z-index:9;pointer-events:auto;touch-action:none;cursor:grab;
- background:none;border:0;border-radius:6px;box-shadow:none;padding:0;
- outline:1px dashed #ffe0a6;transform:none
-}
-.modern button.apartment-decor.arranging:active:not(.mascot):not(.mini-stats button){cursor:grabbing}
 .photo-room[data-lighting=night] .apartment-decor[data-decor=hallLamp]::before{
  content:'';position:absolute;inset:17% -135% -25%;pointer-events:none;
  background:radial-gradient(ellipse at 50% 40%,#ffc56c70,transparent 65%)
 }
-.apartment-decor[data-decor=hallCurtains]{height:32%}
-.apartment-decor[data-decor=hallCurtains] .furniture-art{height:100%}
+.apartment-decor:is([data-decor=hallLamp],[data-decor=hallSpeaker]){z-index:3}
+.apartment-decor[data-decor=hallBookcase]{z-index:2}
+.apartment-decor[data-decor=hallPlant]{z-index:3}
 .modern .photo-room .locations{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:350px){
  .modern .photo-room .locations button:not(.mascot):not(.mini-stats button){gap:2px;font-size:10px}
@@ -169,7 +165,9 @@
  background:radial-gradient(ellipse at 48% 33%,var(--scene-wash),transparent 68%),
  radial-gradient(ellipse at var(--lamp-x,87%) 35%,var(--lamp-light),transparent 37%);
 }
-.photo-room[data-location=bathroom]{--lamp-x:51%}
+.photo-room[data-location=bathroom]{
+ --scene-filter:none;--sun-visible:0;--scene-wash:transparent;--lamp-light:#ffc07138;--lamp-x:51%
+}
 .photo-room:is([data-location=room],[data-location=hall]) .room-light::before,
 .photo-room:is([data-location=room],[data-location=hall]) .room-light::after{
  content:'';position:absolute;inset:56% 5% 0
@@ -178,7 +176,7 @@
  background:linear-gradient(180deg,transparent,var(--floor-light));
  clip-path:polygon(33% 7%,64% 7%,92% 86%,17% 86%);opacity:var(--floor-sun);mix-blend-mode:screen
 }
-.photo-room:is([data-location=room],[data-location=hall]) .room-light::after{
+.photo-room[data-location=room] .room-light::after{
  background:#301e48;clip-path:polygon(41% 8%,43% 8%,53% 99%,49% 99%,41% 21%,30% 24%,29% 22%,41% 17%);
  opacity:var(--long-shadow)
 }
@@ -237,6 +235,18 @@
  content:'';position:absolute;inset:auto 12% 10% 13%;height:12%;border-radius:50%;background:#25162c7a;filter:blur(2px)
 }
 .room-dog .dog-art{position:relative;display:block;width:100%;overflow:visible;transform:scaleX(var(--dog-facing,1));pointer-events:none;filter:var(--dog-highlight,none)}
+.tray-dog{
+ position:absolute;z-index:5;pointer-events:none;width:clamp(56px,15%,100px);
+ left:var(--tray-dog-x);top:var(--tray-dog-y);transform:translate(-24%,-92%)
+}
+.tray-dog[data-pose=run]{animation:dog-approach-tray var(--tray-dog-walk) linear var(--tray-dog-delay) both}
+.tray-dog[data-pose=use] .dog-leg,.tray-dog[data-pose=use] .dog-tail{animation:none}
+.dog-tray-splash{transform-origin:12px 59px;animation:dog-tray-splash .32s steps(3) infinite}
+@keyframes dog-approach-tray{from{left:-7%;top:87%}}
+@keyframes dog-tray-splash{from{opacity:1;scale:.4}to{opacity:0;scale:1}}
+@media(prefers-reduced-motion:reduce){
+ .tray-dog[data-pose=run],.tray-dog .dog-art,.tray-dog .dog-leg,.tray-dog .dog-tail,.dog-tray-splash{animation:none}
+}
 @media (hover:hover){
  .room-dog:hover{--dog-highlight:brightness(1.15) drop-shadow(0 0 3px #ffdda8)}
 }
@@ -330,14 +340,13 @@
  position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;
  opacity:var(--sun-visible);transition:opacity .8s
 }
-.photo-room:is([data-location=bathroom],[data-location=hallway]) .location-photo::after,
-.photo-room[data-location=bathroom] .bath-scene-backdrop::after{
+.photo-room[data-location=hallway] .location-photo::after{
  content:'';position:absolute;inset:0;background:inherit;pointer-events:none;
  mask-image:radial-gradient(ellipse 40% 19% at 50% 4%,#000 24%,transparent 100%);
  -webkit-mask-image:radial-gradient(ellipse 40% 19% at 50% 4%,#000 24%,transparent 100%);
  filter:saturate(.08) brightness(.77);opacity:var(--sun-visible);transition:opacity .8s
 }
-.photo-room:is([data-location=bathroom],[data-location=hallway]) .room-light::before{
+.photo-room[data-location=hallway] .room-light::before{
  content:'';position:absolute;inset:0;
  background:linear-gradient(120deg,#dceeff66,transparent 60%);
  opacity:var(--sun-visible)
@@ -360,3 +369,24 @@
 @keyframes speaker-beat{50%{scale:1.07}}
 .speaker-error{position:absolute;z-index:14;left:10%;right:10%;top:12%;padding:9px;border-radius:8px;background:#211c37ee;color:#fff0e7;font:12px/1.4 system-ui;text-align:center}
 @media(prefers-reduced-motion:reduce){.room-speaker .speaker-woofer{animation:none!important}}
+
+/* These sprites follow both dimensions of the room backdrop. */
+.photo-room [data-room-sized] .furniture-art{height:100%}
+.apartment-decor[data-decor=bathSconces]::before,
+.apartment-decor[data-decor=bathVanity]::before{
+ content:'';position:absolute;pointer-events:none;
+ opacity:calc(1 - var(--sun-visible))
+}
+.apartment-decor[data-decor=bathSconces]::before{
+ inset:-65% -22%;
+ background:
+  radial-gradient(ellipse 20% 48% at 19% 51%,#ffb351fa 10%,#ff8c32dd 33%,#f85a3954 62%,transparent),
+  radial-gradient(ellipse 20% 48% at 81% 51%,#ffb351fa 10%,#ff8c32dd 33%,#f85a3954 62%,transparent)
+}
+.apartment-decor[data-decor=bathVanity]::before{
+ inset:-15% -17% 34% -9%;
+ background:radial-gradient(ellipse 50% 48% at 50% 49%,transparent 64%,#ff8a2d6b 77%,#e655301f 88%,transparent)
+}
+.apartment-decor:is([data-decor=bathVanity],[data-decor=bathSconces]) .furniture-art{position:relative}
+.bath-sconces-day-glass{opacity:0}
+.apartment-decor .bath-sconces-day-glass{opacity:var(--sun-visible)}

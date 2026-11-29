@@ -1,5 +1,5 @@
 import {addHairPaint} from './waterPaint';
-import {activityReason,buyFurniture,furnitureCatalog,activities,isLocation,moveFurniture,returnBall,scrubBath,startActivity,type ActivityKind,type FurnitureId,type Location} from './activities';
+import {activityReason,buyFurniture,furnitureCatalog,activities,isLocation,parseFurniture,returnBall,scrubBath,startActivity,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {FOOD,TUTORIAL,type FoodId} from './balance';
 import {applyClothing} from './economy';
 import {act,adoptDog,surrenderDog,reclaimDog,buyDogFood,feedDog,advance,beginTutorial,LAST_INTRO_SCENE,setAdminStat,cancelActivity,feed,recordFloorMess,wake,type Action,type Game} from './game';
@@ -41,6 +41,7 @@ export type GameCommand=
  |{kind:'admin';values:AdminValues};
 
 export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[],wallTime=now):Game{
+ game={...game,furniture:parseFurniture(game.furniture)};
  let updated=advance(game,now,true);
  if(game.tutorial<TUTORIAL.done)return updated;
  updated=recordDailyStats(updated,realGameTime(game.updated,pauses),game);
@@ -135,7 +136,7 @@ function applyCommand(game:Game,command:GameCommand,location:Location,admin:bool
   const {category,index}=command;
   return categoryKeys.includes(category)&&Number.isInteger(index)?applyClothing(game,category,index):game;
  }
- case 'move':return furnitureCatalog.some(item=>item.id===command.id)?moveFurniture(game,command.id,command.x,command.y,location):game;
+ case 'move':return game;
  case 'buyFurniture':return buyFurniture(game,command.id);
  case 'admin':{
   if(!admin||!command.values||typeof command.values!=='object')return game;

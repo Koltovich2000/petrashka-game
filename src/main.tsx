@@ -31,6 +31,7 @@ import { HomeScreen,stats } from './HomeScreen';
 import {rubles,playerLevel} from './economy';
 import {useGameState} from './useGameState';
 import {useBackgroundMusic} from './useBackgroundMusic';
+import {useSpeaker} from './useSpeaker';
 import {HospitalScreen} from './HospitalScreen';
 import {defaultCharacterName,parseCharacterName} from './characterName';
 const Shop=lazy(()=>import('./Shop').then(m=>({default:m.Shop})));
@@ -42,7 +43,7 @@ const AdminDashboard=lazy(()=>import('./AdminDashboard').then(m=>({default:m.Adm
 document.documentElement.dataset.effects=lightweightEffects?'light':'full';
 const tabs=[{id:'wardrobe',label:'Гардероб'},{id:'range',label:'Полигон'},{id:'room',label:'Главная'},{id:'shop',label:'Магазин'},{id:'gifts',label:'Подарки'}] as const;
 function App({profile}: {profile?:TelegramProfile}){
- const {settings:audioSettings,change:changeVolume,save:saveVolume}=useAudioSettings();
+ const {settings:audioSettings,change:changeVolume,save:saveVolume}=useAudioSettings(profile?.id);
  const playerId=profile?.id;
  const localAdmin=import.meta.env.DEV&&!inTelegram;
  const suffix=playerId?`:telegram:${playerId}`:'';
@@ -66,7 +67,8 @@ function App({profile}: {profile?:TelegramProfile}){
  const [adminOpen,setAdminOpen]=useState(false);
  const {game,current:ref,ready,error,commit,send,key,world,renameAds,hospitalPaymentPending,hospitalAds,notifications,needsCharacterName,nameError,clearNameError}=useGameState(profile,locationRef);
  const waterPaint=useWaterPaint(game.hairPaint,send);
- useBackgroundMusic(ready&&game.sleepUntil===null);
+ const speaker=useSpeaker(ready&&Boolean(game.furniture.hallSpeaker)&&game.health>0);
+ useBackgroundMusic(ready&&game.sleepUntil===null,speaker.playing);
  const shell=useRef<HTMLDivElement>(null);
  const [tourDialog,setTourDialog]=useState<TourSection|null>(null);
  const [tourBusy,setTourBusy]=useState(false);
@@ -173,6 +175,7 @@ function App({profile}: {profile?:TelegramProfile}){
   const update=await send({kind:'activity',activity:kind,dogMessAt});
   if(!update||update.state.roomAction?.kind!==kind||update.state.roomAction?.id===update.before.roomAction?.id)return;
   haptic();
+  if(kind==='tray'){setToast('');return;}
   if(kind!=='toilet')sound(kind==='bath'||kind==='clean'?'wash':'play');
   setToast(kind==='bath'||kind==='yoga'||kind==='dumbbells'?'':activities[kind].name+'…');
  }
@@ -273,7 +276,7 @@ function App({profile}: {profile?:TelegramProfile}){
    onChange={update=>{if(localAdmin)commit(update(ref.current));}}/>
  </Suspense>}
  <div className="game-header">
-  <PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={game.economy.balance} wetness={wetness} onHelp={()=>setHelp(true)} onRename={!onboarding?()=>{clearNameError();setRenameOpen(true);}:undefined} onTasks={screen==='room'?openNotebook:undefined} taskReward={Boolean(game.dailyRewards?.length)}/>
+  <PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={game.economy.balance} wetness={wetness} onHelp={()=>setHelp(true)} onRename={!onboarding?()=>{clearNameError();setRenameOpen(true);}:undefined}/>
   {announcements}
  </div>
  {renameOpen&&<RenameDialog name={parseCharacterName(game.characterName)??defaultCharacterName} ads={renameAds} error={nameError}
@@ -289,7 +292,7 @@ function App({profile}: {profile?:TelegramProfile}){
  {openTourDialog&&<TourDialog section={openTourDialog} busy={tourBusy} error={tourError} onContinue={()=>void continueTour()}/>}
  <div className="game-pages" inert={world?.paused}>{tabs.map(tab=><main key={tab.id} hidden={screen!==tab.id} className="app game-page" data-screen={tab.id}><Suspense fallback={<p role="status">Загружаем…</p>}>
   {tab.id==='room'&&<>
-   <HomeScreen location={location} onLocationChange={changeLocation} active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} onMove={(id,x,y)=>void send({kind:'move',id,x,y})} guideRoot={guideActive&&inCareTutorial?shell:undefined}/>
+   <HomeScreen speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation} active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} guideRoot={guideActive&&inCareTutorial?shell:undefined}/>
   </>}
   {tab.id==='wardrobe'&&(screen==='wardrobe'||visited.has('wardrobe'))&&<Wardrobe closet={closet} balance={game.economy.balance} level={level} wetness={wetness} onSelect={selectClothing}/>}
   {tab.id==='shop'&&(screen==='shop'||visited.has('shop'))&&<Shop game={game} onAdoptDog={async dogName=>{

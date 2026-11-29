@@ -4,7 +4,7 @@ import hallBackground from './assets/bare-hall.webp';
 import bathroomBackground from './assets/bare-bathroom.webp';
 import {useHeldVoice,prepareHeldVoices} from './useHeldVoice';
 import {gameNow} from './gameClock';
-import {useSpeaker} from './useSpeaker';
+import type {SpeakerControls} from './useSpeaker';
 import {ToiletRearAvatar,ToiletScene,type ToiletPhase} from './ToiletScene';
 import {ComputerScene} from './ComputerScene';
 import {BathScene} from './BathScene';
@@ -65,8 +65,8 @@ type Motion={x:number;y:number;vx:number;vy:number;tilt:number;phase:Phase;elaps
 const resting=():Motion=>({x:0,y:0,vx:0,vy:0,tilt:0,phase:'idle',elapsed:0,direction:1});
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 interface Props {
- statHud:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
- game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>void;onMove:(id:FurnitureId,x:number,y:number)=>void;
+ speaker:SpeakerControls; statHud:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
+ game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>void;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;
  active:boolean; wallTime:number; hygiene:number; onWake:()=>void; outfit:Outfit; state:string; status:string; speech:string;
  speechAction?:{label:string;run:()=>void};
@@ -74,7 +74,7 @@ interface Props {
  onBusy:(busy:boolean)=>void; careMode:CareMode|null; onCare:(action:Action)=>void; canSleep:boolean; canPet:boolean;
 }
 export function Room(p:Props){
- const {location}=p;
+ const {location,speaker}=p;
  useEffect(()=>{
   const backgrounds=[bedroomBackground,hallwayBackground,hallBackground,bathroomBackground].map(src=>{
    const image=new Image();
@@ -84,7 +84,6 @@ export function Room(p:Props){
   });
   return ()=>{backgrounds.length=0;};
  },[]);
- const speaker=useSpeaker(Boolean(p.game.furniture.hallSpeaker)&&p.game.health>0);
  const stage=useRef<HTMLElement>(null);const actor=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
  useHeldVoice(motion.phase==='dragging',p.active);
  const dogBallPartner=useRef<DogBallPartner>(null);
@@ -292,7 +291,7 @@ export function Room(p:Props){
  const toiletPhase:ToiletPhase|null=toiletAction?(toiletElapsed<toiletWalkMs?'approach':toiletElapsed<toiletUseAt?'open':'use'):null;
  const toiletOnFloor=toiletPhase!==null;
  const cleaning=actionKind==='clean';
- const approaching=toiletPhase?toiletPhase==='approach':bathAction?bathWalking:activeAction&&actionKind!=='dumbbells'&&approachDone!==activeAction.id&&elapsed<1200;
+ const approaching=toiletPhase?toiletPhase==='approach':bathAction?bathWalking:activeAction&&actionKind!=='dumbbells'&&actionKind!=='tray'&&approachDone!==activeAction.id&&elapsed<1200;
  const scrubbing=cleaning&&!approaching;
  const cleanupReason=activityReason(p.game,'clean',location);
  const dogMesses=(p.game.dogCare?.messes??[]).filter(mess=>mess.location===location);
@@ -300,7 +299,7 @@ export function Room(p:Props){
  const messPositions=placeFloorMesses(Boolean(p.game.floorMess[location]),dogMesses,roomSize.width,roomSize.height);
  const cleanupPoint=cleaning?messPositions.find(point=>point.mess?.at===activeAction?.cleanupDogMessAt):undefined;
  const cleanFacing=cleanupPoint&&cleanupPoint.x<.5?-1:1;
- const objectPoint=actionKind&&actionKind!=='yoga'&&p.game.furniture[actionKind as FurnitureId];
+ const objectPoint=actionKind&&actionKind!=='yoga'&&actionKind!=='tray'&&p.game.furniture[actionKind as FurnitureId];
  const roomWidth=stage.current?.clientWidth??0;
  const roomHeight=stage.current?.clientHeight??0;
  const ballStep=clamp(roomWidth*.055,16,42);
@@ -363,14 +362,14 @@ export function Room(p:Props){
  }
  const phaseText={idle:actionKind?activities[actionKind].name+'…':p.speech,dragging:'А-а-а! Осторожнее! 😳',falling:'Ой, падаю!',landed:'Упс… Я в порядке!', 'getting-up':'Сейчас, сейчас… встаю!',walking:'Топ-топ… обратно в центр',reacting:reactions[hit].text,door:'Идёт в комнату'}[motion.phase];
  function select(id:Location,force=false){if(!force&&(p.game.roomAction||m.current.phase==='door'||sleepWalking))return;reset();p.onLocationChange(id);}
- return <><section ref={stage} className={'room photo-room '+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(actionKind==='computer'&&!approaching?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={roomLighting(p.wallTime)} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
- <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={p.onActivity} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onMove={p.onMove} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
+ return <><section ref={stage} className={'room photo-room '+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(actionKind==='computer'&&!approaching?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={location==='bathroom'?'indoor':roomLighting(p.wallTime)} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
+ <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={p.onActivity} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
  {speaker.error&&location==='hall'&&<p className="speaker-error" role="status">{speaker.error}</p>}
  <div key={`background-${location}`} className="location-photo pixel-location" role="img" aria-label={locationLabels[location]}/>
  {location==='room'&&<RoomWindow/>}
  {location==='hall'&&<HallWindow/>}
  <div className="room-light" aria-hidden="true"/>
- {p.game.dog&&<Dog updated={updated} wallTime={p.wallTime} location={location} active={p.active} ballPartner={dogBallPartner}/>}
+ {p.game.dog&&<Dog updated={updated} wallTime={p.wallTime} location={location} active={p.active} ballPartner={dogBallPartner} trayVisit={location==='bathroom'&&activeAction?.kind==='tray'&&p.game.furniture.tray?{started:activeAction.started,...p.game.furniture.tray}:undefined}/>}
  {asleep&&location==='room'&&<SleepScene outfit={p.outfit} wetness={wetness}/>}
  {asleep&&<div className="sleep-controls">
   <span className="sleep-recovery">{sleepRecoveryMs>0
@@ -404,7 +403,7 @@ export function Room(p:Props){
  })}</div>}
  <div className="floor-shadow" aria-hidden="true" style={{transform:toiletOnFloor?undefined:`translate(calc(-50% + var(--motion-x,0px) + ${actionKind==='ball'||actionKind==='dumbbells'?activityOffset:0}px),${actionKind==='dumbbells'?activityY:0}px) scale(var(--shadow-scale,1))`,opacity:'var(--shadow-opacity,.55)'}}/>
  <div ref={actor} className={'actor-position motion-'+motion.phase+(actionKind?' activity-'+actionKind:'')+(p.sleeping?' activity-sleep':'')+(p.state==='faint'?' is-dead':'')} style={{'--x':`calc(var(--motion-x,0px) + ${activityOffset}px)`,'--y':`calc(var(--motion-y,0px) + ${activityY}px)`,'--tilt':'var(--motion-tilt,0deg)','--direction':motion.direction,'--clean-facing':cleanFacing,'--hit-x':`${(reactions[hit].cell%3)*50}%`,'--hit-y':`${Math.floor(reactions[hit].cell/3)*50}%`} as CSSProperties}>
- {showActivity&&!bathAction&&!toiletPhase&&<div className={`actor-activity${training?' training-cancel':''}`}>
+ {showActivity&&actionKind!=='tray'&&!bathAction&&!toiletPhase&&<div className={`actor-activity${training?' training-cancel':''}`}>
   {!training&&<><strong>{statusLabel}</strong>
   {activeAction?.kind==='ball'
    ?<span aria-live="polite">Возвраты мяча {activeAction.returns}</span>
@@ -428,7 +427,6 @@ export function Room(p:Props){
  {p.foodTray&&<span className="feed-mouth-target" aria-hidden="true"/>}
  <HygieneEffects hygiene={p.hygiene}/>
  {actionKind==='computer'&&!approaching&&<span className="screen-spark" aria-hidden="true">✦</span>}
- {actionKind==='tray'&&<span className="toilet-spark" aria-hidden="true">· · ·</span>}
  {motion.phase==='dragging'&&<span className="fright" aria-hidden="true">!</span>}
  </div>
  {p.active&&location==='hallway'&&activeAction?.kind==='ball'&&!approaching&&

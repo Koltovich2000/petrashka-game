@@ -148,7 +148,7 @@ test('онлайн расчёт одинаков при разной часто�
  assert.deepEqual(live,advance(g,14400000));
 });
 
-import {buyFurniture,moveFurniture,startActivity,activityReason,activityLocation,gameDate,furnitureCatalog,scrubBath,returnBall,BATH_READY_AT} from './activities';
+import {buyFurniture,startActivity,activityReason,activityLocation,gameDate,furnitureCatalog,scrubBath,returnBall,BATH_READY_AT} from './activities';
 import {advanceBathStroke,advanceBathSwipe,type BathStroke,type BathSwipe} from './bathScrub';
 import {yogaFrame,yogaPoseAt,yogaPoseDuration,yogaPoses,yogaSetupDuration} from './yoga';
 import {roomLighting} from './roomLighting';
@@ -170,8 +170,8 @@ test('освещение меняется по московскому време
  }
  assert.equal(roomLighting(Date.parse('2026-11-20T17:00:00+03:00')),roomLighting(Date.parse('2026-11-20T09:00:00-05:00')));
 });
-test('йога переносит купленный коврик в зал и сохраняет случайную последовательность',()=>{
- const game=moveFurniture(buyFurniture(rich(),'yoga'),'yoga',.26,.88);
+test('йога использует купленный коврик в зале и сохраняет случайную последовательность',()=>{
+ const game=buyFurniture(rich(),'yoga');
  assert.equal(furnitureCatalog.find(item=>item.id==='yoga')?.location,'hall');
  const started=startActivity(game,'yoga',0);
  assert.equal(started.roomAction?.kind,'yoga');
@@ -179,7 +179,7 @@ test('йога переносит купленный коврик в зал и �
  const action=started.roomAction;
  const resumed=parseSave(JSON.stringify(started),45_000);
  assert.equal(activityLocation(action),'hall');
- assert.deepEqual(resumed.furniture.yoga,{x:.26,y:.88});
+ assert.deepEqual(resumed.furniture.yoga,{x:.218,y:.812});
  assert.deepEqual(resumed.roomAction,action);
  assert.equal(yogaFrame(0,action.yogaSeed).phase,'walk-to-mat');
  assert.equal(yogaFrame(yogaSetupDuration-1,action.yogaSeed).phase,'unroll');
@@ -199,12 +199,14 @@ test('мебель: покупка каждого предмета ровно о
  assert.equal(buyFurniture(fresh(0),'yoga').furniture.yoga,undefined);
  assert.equal(buyFurniture({...rich(),economy:{...rich().economy,balance:0}},'yoga').furniture.yoga,undefined);
 });
-test('мебель: расстановка ограничена полом и не изменяет чужие предметы',()=>{
- let g=buyFurniture(rich(),'yoga');g=moveFurniture(g,'yoga',-10,100);assert.deepEqual(g.furniture.yoga,{x:.2,y:.90});
- assert.deepEqual(parseSave(JSON.stringify(g),0).furniture,g.furniture);assert.equal(moveFurniture(g,'tray',1,1),g);
+test('мебель: старые расстановки возвращаются на места из каталога',()=>{
+ const game=buyFurniture(buyFurniture(rich(),'yoga'),'roomPlant');
+ const legacy={...game,furniture:{yoga:{x:.29,y:.89},roomPlant:{x:.44,y:.78}}};
+ const loaded=parseSave(JSON.stringify(legacy),0);
+ assert.deepEqual(loaded.furniture,game.furniture);
+ assert.deepEqual(loaded.furnitureCosts,game.furnitureCosts);
+ assert.deepEqual(runGameCommand(legacy,{kind:'move',id:'yoga',x:.2,y:.9},0,'hall').furniture,game.furniture);
  assert.deepEqual(fresh(0).furniture,{});
- g=moveFurniture(buyFurniture(g,'roomPlant'),'roomPlant',.44,.78);
- assert.deepEqual(parseSave(JSON.stringify(g),0).furniture,{yoga:{x:.2,y:.90},roomPlant:{x:.44,y:.78}});
 });
 test('собака сохраняется, а покупка лотка доступна только после её появления',()=>{
  const initial=rich();
@@ -218,11 +220,11 @@ test('собака сохраняется, а покупка лотка дост
  assert.equal(restored.dog,true);
  assert.equal(restored.dogCare?.name,'Шарик');
  assert.equal(adoptDog(fresh(0),'Шарик').dogCare?.name,'Шарик');
- assert.deepEqual(buyFurniture(restored,'tray').furniture.tray,{x:.29,y:.77});
+ assert.deepEqual(buyFurniture(restored,'tray').furniture.tray,{x:.16,y:.725});
  const legacy=parseSave(JSON.stringify({...initial,dog:undefined,furniture:{tray:{x:.5,y:.88},dumbbells:{x:.68,y:.89}}}),0);
  assert.equal(legacy.dog,false);
- assert.deepEqual(legacy.furniture.tray,{x:.34,y:.80});
- assert.deepEqual(legacy.furniture.dumbbells,{x:.72,y:.80});
+ assert.deepEqual(legacy.furniture.tray,{x:.16,y:.725});
+ assert.deepEqual(legacy.furniture.dumbbells,{x:.78,y:.814});
  const workout=startActivity(legacy,'dumbbells',0);
  assert.equal(activityLocation(workout.roomAction!),'hall');
 });
@@ -363,6 +365,17 @@ test('унитаз и лоток: общий 90-минутный кулдаун 
  let g={...buyFurniture(adoptDog(rich(),'Шарик'),'tray'),mood:10};g=advance(startActivity(g,'toilet',0),60000);assert.equal(g.mood,14);
  g=advance(startActivity(g,'tray',60000),120000);assert.equal(g.mood,14);assert.equal(g.hygiene,88);
  const ready={...g,updated:g.toiletBonusAt};const next=advance(startActivity(ready,'tray',ready.updated),ready.updated+60000);assert.equal(next.mood,24);assert.equal(next.hygiene,76);
+});
+test('лоток: 1,1 секунды на подбегание, затем пять секунд без возможности отмены',()=>{
+ const game=buyFurniture(adoptDog(rich(),'Шарик'),'tray');
+ const started=runGameCommand(game,{kind:'activity',activity:'tray'},0,'bathroom');
+ const using=runGameCommand(started,{kind:'cancel'},1100,'bathroom');
+ assert.equal(using.roomAction?.kind,'tray');
+ const afterSleepAttempt=runGameCommand(using,{kind:'care',action:'sleep'},4000,'bathroom');
+ assert.equal(afterSleepAttempt.roomAction?.id,started.roomAction?.id);
+ assert.equal(afterSleepAttempt.sleepUntil,null);
+ assert.equal(advance(afterSleepAttempt,6099).roomAction?.kind,'tray');
+ assert.equal(advance(afterSleepAttempt,6100).roomAction,null);
 });
 test('тренировки: пороги, 3 полных награды в день, затем половина',()=>{
  let g=buyFurniture(buyFurniture(rich(),'yoga'),'dumbbells');
@@ -579,7 +592,7 @@ test('дейлики: два Доширака, разные действия и 
  const start=withDaily({...fresh(noon),economy:{balance:110,xp:100}},['noodlesTwice','differentActions']);
  const first=runGameCommand(start,{kind:'care',action:'feed',food:'noodles'},noon,'room');
  const early=runGameCommand(first,{kind:'care',action:'feed',food:'noodles'},noon+1000,'room');
- assert.equal(early.daily?.counts.noodlesTwice,1);
+ assert.equal(early.daily?.counts.noodlesTwice,2);
  const second=runGameCommand(early,{kind:'care',action:'feed',food:'noodles'},noon+30_000,'room');
  assert.equal(second.daily?.counts.noodlesTwice,2);
  assert.equal(second.daily?.counts.differentActions,1);
@@ -820,4 +833,14 @@ test('рублёвый номинал увеличен в пять раз без
  assert.equal(displayMoney(restored.economy.balance),3500);
  assert.equal(displayMoney(restored.economy.balance)/displayMoney(55),saved.economy.balance/55);
  assert.equal(displayMoney(saved.economy.balance-55),displayMoney(saved.economy.balance)-displayMoney(55));
+});
+
+test('еда без ожидания, включая сохранённый старый кулдаун',()=>{
+ const base=fresh(0);
+ const g={...base,food:0,cooldowns:{...base.cooldowns,feed:30_000},economy:{...base.economy,balance:10_000}};
+ assert.equal(foodReason(g,'burger'),'');
+ const first=feed(g,'burger',0),second=feed(first,'burger',0);
+ assert.equal(second.cares,2);
+ assert.equal(second.food,80);
+ assert.equal(second.economy.balance,first.economy.balance-(g.economy.balance-first.economy.balance));
 });

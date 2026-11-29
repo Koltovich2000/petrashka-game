@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SpeakerPlayer,shuffledSpeakerTracks,speakerTracks} from './speakerPlayer';
+import {musicSwitchSeconds} from './musicSwitch';
 import {fresh,parseSave} from './game';
-import {buyFurniture,moveFurniture} from './activities';
+import {buyFurniture} from './activities';
 import {playerLevel} from './economy';
 
 class FakeAudio {
@@ -75,7 +76,20 @@ test('speaker stops on stream errors and ignores asynchronous playback after can
  assert.ok(audios.every(audio=>audio.paused&&!audio.src));
 });
 
-test('speaker purchase enforces price and level and survives saving and moving',()=>{
+test('speaker fades when switched off and releases streams after the fade',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {player,states,ramps,audios}=setup(t);
+ player.start();await flush();
+ assert.ok(ramps.some(([value,time])=>value===1&&time===musicSwitchSeconds));
+ player.fadeOut();
+ assert.equal(states.at(-1)?.playing,false);
+ assert.equal(audios[0].paused,false);
+ assert.ok(ramps.some(([value,time])=>value===0&&time===musicSwitchSeconds));
+ t.mock.timers.tick(musicSwitchSeconds*1000);
+ assert.ok(audios.every(audio=>audio.paused&&!audio.src));
+});
+
+test('speaker purchase enforces price and level and survives saving',()=>{
  const game={...fresh(0),economy:{balance:5000,xp:0}};
  assert.equal(buyFurniture(game,'hallSpeaker'),game);
  const ready={...game,economy:{balance:5000,xp:300}};
@@ -83,7 +97,6 @@ test('speaker purchase enforces price and level and survives saving and moving',
  const bought=buyFurniture(ready,'hallSpeaker');
  assert.equal(bought.economy.balance,2800);assert.equal(bought.furnitureCosts.hallSpeaker,2200);
  assert.equal(buyFurniture(bought,'hallSpeaker'),bought);
- const moved=moveFurniture(bought,'hallSpeaker',.75,.8);
- const loaded=parseSave(JSON.stringify(moved),0);
- assert.deepEqual(loaded.furniture.hallSpeaker,moved.furniture.hallSpeaker);
+ const loaded=parseSave(JSON.stringify(bought),0);
+ assert.deepEqual(loaded.furniture.hallSpeaker,bought.furniture.hallSpeaker);
 });
