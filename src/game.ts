@@ -1,3 +1,4 @@
+import {activeHairPaint,type HairPaint} from './waterPaint';
 import {rubles} from './money';
 import {advanceDogCare,dogFoodPrice,dogMessInterval,dogReclaimPrice,dogSatiety,newDogCare,parseDogCare,type DogCare} from './dogSchedule';
 import {admit,billHospital,parseHospital,type Hospital} from './hospital';
@@ -14,7 +15,7 @@ import {isTourSection,tourSections,type TourSection} from './tutorial';
 export type Stat=PlayerStat;
 export type Action='feed'|'pet'|'sleep'|'heal'|'wash'|'play';
 export const LAST_INTRO_SCENE=3;
-export type Game=Record<Stat,number>&{daily?:DailyProgress;dailyRewards?:DailyReward[];tourSection?:TourSection;characterName?:string;statLimits?:Partial<Record<Stat,number>>;introEdits?:Stat[];introScene?:number;hospital:Hospital|null;medicalDebt:number;protectedUntil:number;hairWashedAt:number|null;furnitureCosts:Partial<Record<keyof Furniture,number>>;bedPurchasePrice:number|null;dog:boolean;dogCare:DogCare|null;dogFood?:number;roomAction:RoomAction|null;floorMess:Partial<Record<Location,true>>;accidentActive:boolean;bed:keyof typeof beds;businesses:Businesses;furniture:Furniture;fitnessXP:number;training:{day:string;count:number};toiletBonusAt:number;version:4;economy:Economy;closet:Closet|null;introCompleted:boolean;rentPaid:boolean;cooldowns:Record<Action,number>;updated:number;born:number;sleepUntil:number|null;restUntil:number|null;baseClock:number;exhaustionClock:number;freeFoodAt:number;tutorial:number;cares:number};
+export type Game=Record<Stat,number>&{daily?:DailyProgress;dailyRewards?:DailyReward[];tourSection?:TourSection;characterName?:string;statLimits?:Partial<Record<Stat,number>>;introEdits?:Stat[];introScene?:number;hospital:Hospital|null;medicalDebt:number;protectedUntil:number;hairWashedAt:number|null;hairPaint?:HairPaint;furnitureCosts:Partial<Record<keyof Furniture,number>>;bedPurchasePrice:number|null;dog:boolean;dogCare:DogCare|null;dogFood?:number;roomAction:RoomAction|null;floorMess:Partial<Record<Location,true>>;accidentActive:boolean;bed:keyof typeof beds;businesses:Businesses;furniture:Furniture;fitnessXP:number;training:{day:string;count:number};toiletBonusAt:number;version:4;economy:Economy;closet:Closet|null;introCompleted:boolean;rentPaid:boolean;cooldowns:Record<Action,number>;updated:number;born:number;sleepUntil:number|null;restUntil:number|null;baseClock:number;exhaustionClock:number;freeFoodAt:number;tutorial:number;cares:number};
 export const KEY='petrashka:v1';
 export const fresh=(now=Date.now()):Game=>({hospital:null,medicalDebt:0,protectedUntil:0,hairWashedAt:null,furnitureCosts:{},bedPurchasePrice:null,dog:false,dogCare:null,roomAction:null,floorMess:{},accidentActive:false,bed:'standard',businesses:{},furniture:{},fitnessXP:0,training:{day:'',count:0},toiletBonusAt:0,version:4,economy:{...newEconomy(),balance:0},closet:null,introCompleted:true,rentPaid:true,cooldowns:{feed:0,pet:0,sleep:0,heal:0,wash:0,play:0},health:100,food:100,mood:100,energy:100,hygiene:100,updated:now,born:now,sleepUntil:null,restUntil:null,baseClock:0,exhaustionClock:0,freeFoodAt:0,tutorial:TUTORIAL.done,cares:0});
 export const beginIntro=(now=Date.now()):Game=>({...fresh(now),introCompleted:false,rentPaid:false,tutorial:0});
@@ -214,6 +215,7 @@ export function parseSave(raw:string|null,now=Date.now(),deferAdvance=false):Gam
   s.accidentActive=data.accidentActive===true;
   s.hairWashedAt=typeof data.hairWashedAt==='number'&&Number.isSafeInteger(data.hairWashedAt)&&data.hairWashedAt>=0&&data.hairWashedAt<=s.updated
    ?data.hairWashedAt:null;
+  if(data.hairPaint!==undefined)s.hairPaint=activeHairPaint(data.hairPaint,now);
   s.bed=parseBed(data.bed);
   s.businesses=parseBusinesses(data.businesses,s.updated);
   if(!Number.isFinite(s.fitnessXP)||s.fitnessXP<0)s.fitnessXP=0;

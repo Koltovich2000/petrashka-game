@@ -41,6 +41,10 @@ function playerCommand(body){
 }
 
 function worldCommand(body){
+ if(body?.kind==='gameMessage'&&typeof body.id==='string'&&operationId.test(body.id)&&
+  typeof body.text==='string'&&body.text.trim()&&body.text.trim().length<=3000){
+  return {kind:'gameMessage',id:body.id,text:body.text.trim()};
+ }
  if(body?.kind==='manualVotes'&&typeof body.id==='string'&&operationId.test(body.id)&&Array.isArray(body.counts)&&
   body.counts.length>=2&&body.counts.length<=pollLimits.options&&body.counts.every(value=>Number.isSafeInteger(value)&&value>=0&&value<=1_000_000)){
   return {kind:'manualVotes',id:body.id,counts:body.counts};

@@ -1,3 +1,9 @@
+import {getEffectsOutput} from './sound';
+import {useHeldVoice} from './useHeldVoice';
+import {prepareWaterShot} from './rangeWaterSound';
+import {WaterGunArt} from './RangeWaterGun';
+import {useRangeSpray} from './useRangeSpray';
+import {prepareWaterHead,waterHeadHit} from './rangeWaterHair';
 import {playPoopSound,preparePoopSounds,stopPoopSounds} from './rangePoopSound';
 import {createRangeGroanPlayer,prepareRangeGroans} from './rangeGroanSound';
 import {memo,useEffect,useRef,useState,type ReactNode,type PointerEvent,type CSSProperties} from 'react';
@@ -34,7 +40,7 @@ type Damage={
 };
 type Target=Pick<Damage,'bodyPart'|'layer'|'x'|'y'>&{clientX?:number;clientY?:number;aimX?:number;aimY?:number};
 
-const weapons=[{id:'pistol',name:'Пистолет',action:'Выстрелить'},{id:'bat',name:'Бита',action:'Ударить битой'},{id:'poop',name:'Говно',action:'Бросить говно'}] as const;
+const weapons=[{id:'pistol',name:'Пистолет',action:'Выстрелить'},{id:'bat',name:'Бита',action:'Ударить битой'},{id:'poop',name:'Говно',action:'Бросить говно'},{id:'water',name:'Водяной пистолет',action:'Поливать'}] as const;
 const poopWeaponIndex=weapons.findIndex(weapon=>weapon.id==='poop');
 const timedTrapRecordings={saw:'saw-motor',fan:'fan',weight:'weight-fall'} as const;
 type TimedTrap=keyof typeof timedTrapRecordings;
@@ -108,7 +114,13 @@ function DamageMark({damage}:{damage:Damage}){
  </g>;
 }
 
-export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}){
+export function RangeScreen({outfit,wetness,onHairPaint,onSurfacePaint,onSprayEnd,sprayBlocked}:{
+ outfit:Outfit;wetness:HairWetness;
+ onHairPaint:(cell:number)=>void;
+ onSurfacePaint:(layer:AvatarLayer,x:number,y:number)=>void;
+ onSprayEnd:()=>void;
+ sprayBlocked:boolean;
+}){
  const [selected,setSelected]=useState(0);
  const [health,setHealth]=useState(freshRange);
  const ledger=useRef(health);
@@ -205,6 +217,8 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   return resolveContacts(boxes,dx,dy,vx,vy,arena.clientWidth,arena.clientHeight);
  },traps.update);
 
+ useHeldVoice(physics.motion==='held');
+
  function bodyBoxes():BodyBox[]{
   const arena=stage.current;
   const body=actor.current;
@@ -242,6 +256,95 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
  groans.current??=createRangeGroanPlayer();
  const trapSounds=useRef<Partial<Record<TimedTrap,()=>void>>>({});
  const weapon=weapons[selected];
+ const spraying=weapon.id==='water';
+ const waterDodging=useRef(false);
+ const [waterEmotion,setWaterEmotion]=useState<string|null>(null);
+ const spray=useRangeSpray(stage,waterImpact,onSprayEnd,sprayBlocked||!spraying);
+
+ useEffect(()=>{
+  if(!spray.active){setWaterEmotion(null);return;}
+  let emotionTimer:number;
+  let dodgeTimer:number;
+  let settleTimer:number;
+  let activeDodge:Animation|undefined;
+  let previousFace='scared';
+  function changeFace(){
+   const faces=['scared','pain','angry'].filter(face=>face!==previousFace);
+   previousFace=faces[Math.floor(Math.random()*faces.length)];
+   setWaterEmotion(previousFace);
+   emotionTimer=window.setTimeout(changeFace,1000+Math.random()*2000);
+  }
+  function dodge(){
+   if(!collapsing.current&&rig.current&&stage.current&&actor.current&&Math.random()<.65){
+    const room=stage.current.getBoundingClientRect(),body=actor.current.getBoundingClientRect();
+    const direction=Math.random()<.5?-1:1;
+    const roomLeft=Math.max(0,body.left-room.left-5),roomRight=Math.max(0,room.right-body.right-5);
+    const side=direction<0?(roomLeft>20?-1:1):(roomRight>20?1:-1);
+    const lean=side*Math.min(48,side<0?roomLeft:roomRight);
+    activeDodge?.cancel();
+    waterDodging.current=true;
+    setWaterEmotion('pain');
+    activeDodge=rig.current.animate([
+     {translate:'0px 0px',offset:0},
+     {translate:`${lean}px 14px`,offset:.18},
+     {translate:`${lean}px 14px`,offset:.76},
+     {translate:'0px 0px',offset:1},
+    ],{duration:900,easing:'ease-in-out'});
+    settleTimer=window.setTimeout(()=>{waterDodging.current=false;},900);
+   }
+   dodgeTimer=window.setTimeout(dodge,5000);
+  }
+  changeFace();
+  dodgeTimer=window.setTimeout(dodge,5000);
+  return ()=>{
+   window.clearTimeout(emotionTimer);
+   window.clearTimeout(dodgeTimer);
+   window.clearTimeout(settleTimer);
+   activeDodge?.cancel();
+   waterDodging.current=false;
+  };
+ },[spray.active]);
+
+ function waterImpact(clientX:number,clientY:number){
+  const arena=stage.current,body=actor.current;
+  if(!arena||!body||collapsing.current||waterDodging.current)return;
+  const front=document.elementFromPoint(clientX,clientY);
+  if(!front||!body.contains(front))return;
+  const head=waterHeadHit(front,clientX,clientY);
+  const element=head.visible?front:document.elementsFromPoint(clientX,clientY).find(node=>
+   body.contains(node)&&!node.closest('[data-avatar-layer="head"]')&&node.closest('[data-avatar-layer]'));
+  const group=element?.closest<SVGGElement>('[data-avatar-layer]');
+  const layer=group?.getAttribute('data-avatar-layer') as AvatarLayer|undefined;
+  if(!layer||ledger.current.detached.has(rangePart(layer)))return;
+  const matrix=group?.getScreenCTM();
+  if(!matrix)return;
+  const point=new DOMPoint(clientX,clientY).matrixTransform(matrix.inverse());
+  if(!Number.isFinite(point.x)||!Number.isFinite(point.y))return;
+  return {
+   paint:()=>{if(head.cell===undefined)onSurfacePaint(layer,point.x,point.y);else onHairPaint(head.cell);},
+   follow:()=>{
+    if(!group?.isConnected||ledger.current.detached.has(rangePart(layer)))return;
+    const current=group.getScreenCTM();
+    if(!current)return;
+    const projected=point.matrixTransform(current),room=arena.getBoundingClientRect();
+    return {x:projected.x-room.left-arena.clientLeft,y:projected.y-room.top-arena.clientTop};
+   },
+  };
+ }
+
+ function collisionTargetCenter(){
+  const matrix=surface('torso')?.getScreenCTM();
+  return matrix&&new DOMPoint(50,60).matrixTransform(matrix);
+ }
+
+ function startSpray(event:PointerEvent<HTMLDivElement>){
+  if(!spraying||event.button!==0||(event.target as Element).closest('button,.range-piece'))return;
+  if(spray.start(event.pointerId,event.clientX,event.clientY)){
+   event.preventDefault();
+   event.currentTarget.setPointerCapture(event.pointerId);
+  }
+ }
+
 
  useEffect(()=>{
   const pending=timers.current;
@@ -277,7 +380,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
  function rangeAudio(){
   const audio=getSoundContext();
   if(!audio)return;
-  if(!output.current){output.current=audio.createGain();output.current.connect(audio.destination);}
+  if(!output.current){output.current=audio.createGain();output.current.connect(getEffectsOutput(audio));}
   prepareRangeGroans(audio);
   return {audio,output:output.current};
  }
@@ -415,6 +518,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
  }
  function attack(target:Target){
   if(weapon.id==='poop'){throwPoop(target);return;}
+  if(weapon.id==='water')return;
   const id=++sequence.current,kind=weapon.id;
   const sound=rangeAudio();
   if(kind==='pistol')prepareRangeShot();
@@ -437,6 +541,8 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
    const sound=rangeAudio();
    if(sound)preparePoopSounds(sound.audio);
   }
+  if(weapons[index].id==='water'){prepareWaterHead();getSoundContext();void prepareWaterShot()?.catch(()=>{});}
+  spray.stop();
   setSelected(index);
   setSwing(null);
   physics.onWeaponChange(traps.active.size>0);
@@ -456,7 +562,7 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   return {x:point.x,y:point.y,layer,bodyPart:hitName(rangePart(layer)),clientX,clientY,aimX:(clientX-box.left)/box.width*100,aimY:(clientY-box.top)/box.height*104};
  }
  function aim(event:PointerEvent<HTMLDivElement>){
-  if(event.button!==0)return;
+  if(event.button!==0||spraying)return;
   const target=at(event.clientX,event.clientY);if(!target)return;
   attack(target);
  }
@@ -466,7 +572,10 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
   left:`${swing.target.aimX??swing.target.x}%`,top:`${(swing.target.aimY??swing.target.y)/104*100}%`,
  };
  return <section className="range-screen" aria-label="Полигон">
-  <div ref={stage} className="range-stage" style={arenaStyle}>
+  <div ref={stage} className="range-stage" style={arenaStyle} data-water-selected={spraying||undefined}
+   onPointerDown={startSpray} onPointerMove={event=>spray.move(event.pointerId,event.clientX,event.clientY)}
+   onPointerUp={event=>spray.stop(event.pointerId)} onPointerCancel={event=>spray.stop(event.pointerId)}
+   onLostPointerCapture={event=>spray.stop(event.pointerId)}>
    <RangeBackdrop/>
    <div className="range-boundaries" aria-hidden="true"/>
    {surfaceTouch&&<div key={surfaceTouch.id} className="range-contact" data-side={surfaceTouch.side} aria-hidden="true"
@@ -486,9 +595,9 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
    {reaction&&<span className="range-reaction" key={`label-${reaction.id}`}>{reactions[reaction.part].text}</span>}
    <div ref={actor} className={`range-actor range-motion-${physics.motion}`} onPointerDown={aim} onPointerMove={physics.dragMove} onPointerUp={event=>physics.release(event)} onPointerCancel={event=>physics.release(event,true)} onLostPointerCapture={event=>physics.release(event,true)}>
     <div ref={rig} className={`range-avatar-rig ${spawning?'range-spawn':''} ${growing.map(p=>'range-grow-'+p).join(' ')} ${Array.from(health.detached).map(p=>'range-cut-'+p).join(' ' )}`} style={{transform:`rotate(${physics.tilt}deg) scale(${physics.squeezeAxis==='horizontal'?1+physics.squash:1-physics.squash*.65},${physics.squeezeAxis==='vertical'?1+physics.squash:1-physics.squash*.65})`}}>
-     <PixelAvatar rangeFaces outfit={outfit} wetness={wetness} pose="range" state={poopReaction?.face??emotion} hit={reaction?.part} decals={decals} joints={physics.joints}/>
+     <PixelAvatar rangeFaces outfit={outfit} wetness={wetness} pose="range" state={poopReaction?.face??waterEmotion??emotion} hit={reaction?.part} decals={decals} joints={physics.joints}/>
     </div>
-    {weapon.id!=='poop'&&weaponPosition&&<div key={swing?.id} className="range-floating-weapon" data-weapon={weapon.id} style={weaponPosition} aria-hidden="true">
+    {(weapon.id==='pistol'||weapon.id==='bat')&&weaponPosition&&<div key={swing?.id} className="range-floating-weapon" data-weapon={weapon.id} style={weaponPosition} aria-hidden="true">
      <span className={`range-weapon-art range-attack-${weapon.id}`} >
       <WeaponArt weapon={weapon.id} firing={weapon.id==='pistol'}/>
      </span>
@@ -501,9 +610,19 @@ export function RangeScreen({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}
     <PixelAvatar rangeFaces outfit={outfit} wetness={wetness} pose="range" state={piece.part==='head'?'detached':emotion} viewBox={piece.viewBox} joints={{}}/>
    </div>)}
    <RangeBursts bursts={bursts}/>
+   <canvas ref={spray.canvas} className="range-water-drops" aria-hidden="true"/>
+   <div ref={spray.gun} className="range-water-gun" aria-hidden="true" hidden><WaterGunArt/></div>
    <div className="range-selector" role="group" aria-label="Выбор оружия">
     <button type="button" aria-label="Предыдущее оружие" onClick={()=>selectWeapon((selected+weapons.length-1)%weapons.length)}>‹</button>
-    <button className="range-keyboard-attack" type="button" onClick={()=>attack({x:50,y:60,layer:'torso',bodyPart:'belly'})} aria-label={`${weapon.action} в центр туловища`}>{weapon.name}</button>
+    {spraying?<button className="range-keyboard-attack range-water-selector" type="button" aria-label="Водяной пистолет. Удерживай палец на поле или клавишу пробел."
+     onKeyDown={event=>{
+      if(event.key!==' '&&event.key!=='Enter')return;
+      event.preventDefault();
+      const target=collisionTargetCenter();
+      if(target&&!event.repeat)spray.startKeyboard(target.x,target.y);
+     }} onKeyUp={event=>{if(event.key===' '||event.key==='Enter')spray.stopKeyboard();}} onBlur={spray.stopKeyboard}>
+     <WaterGunArt/><span>{weapon.name}<small>Зажми экран, чтобы поливать</small></span>
+    </button>:<button className="range-keyboard-attack" type="button" onClick={()=>attack({x:50,y:60,layer:'torso',bodyPart:'belly'})} aria-label={`${weapon.action} в центр туловища`}>{weapon.name}</button>}
     <button type="button" aria-label="Следующее оружие" onClick={()=>selectWeapon((selected+1)%weapons.length)}>›</button>
    </div>
   </div>

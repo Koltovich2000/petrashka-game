@@ -85,3 +85,8 @@
 .poll-options.poll-many,.poll-results.poll-many{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(6,auto)}
 .poll-many>li,.poll-many>button{min-width:0}
 .poll-results.poll-many li div{flex-wrap:wrap;gap:3px}
+
+.poll-dialog .game-message-text{
+ margin:8px 0 0;padding:7px 0;white-space:pre-wrap;overflow-wrap:anywhere;
+ font:500 clamp(15px,4vw,18px)/1.5 system-ui,sans-serif;
+}

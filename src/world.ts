@@ -3,7 +3,8 @@ export type PollState={
  id:string;question:string;options:string[];endsAt:number;
  choice:number|null;counts:number[]|null;totalVotes:number;manualCounts?:number[];
 };
-export type WorldState={now:number;paused:boolean;poll:PollState|null};
+export type GameMessage={id:string;text:string;createdAt:number};
+export type WorldState={now:number;paused:boolean;poll:PollState|null;message?:GameMessage};
 export const pollLimits={question:160,option:80,options:12,maxMinutes:10_080} as const;
 
 export function gameTime(wallTime:number,pauses:readonly PausePeriod[]){

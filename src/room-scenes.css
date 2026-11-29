@@ -184,7 +184,8 @@
 }
 .sleeping-in-bed :is(.actor-position,.floor-shadow){visibility:hidden}
 .sleep-walk .pose-walking{transform:scaleX(-1)}
-.sleep-scene-art{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
+/* Keep the animated SVG and its clipping/filter layers inside the bed area. */
+.sleep-scene-art{position:absolute;left:0;top:28.888889%;width:28.125%;height:36.068376%;overflow:hidden;z-index:3;pointer-events:none}
 .sleep-head .avatar-body>:not(.avatar-head){display:none}
 .sleep-head{animation:sleep-head-breath 3.2s ease-in-out infinite}
 .sleep-blanket{transform-origin:66px 307px;animation:sleep-blanket-breath 3.2s ease-in-out infinite}

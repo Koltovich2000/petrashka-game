@@ -630,3 +630,78 @@ test('admin broadcast is authorized and polls support twelve distinct choices',a
  assert.equal(vote.data.world.poll.choice,11);
  assert.equal(vote.data.world.poll.counts[11],1);
 });
+
+test('in-game messages queue for offline players, persist receipts and reject unauthorized publishing',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-messages-'));
+ const databasePath=join(directory,'game.sqlite');
+ const now=Date.now();
+ const botToken='test-message-token';
+ const options={botToken,adminIds:'111',game:{databasePath,databaseUrl:'',clock:()=>now},gifts:{databasePath:':memory:'}};
+ const prepare=await openGameStore(databasePath);
+ for(const id of ['222','333'])await prepare.change(id,()=>({state:fresh(now),events:[]}));
+ await prepare.close();
+ let server=createAppServer(options);
+ t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
+ const request=(url,player,body)=>appRequest(server,url,body,{authorization:'Bearer '+issueGameSession(player,botToken)});
+ const sync=(player='222',command={kind:'sync'})=>request('/api/game',player,{location:'room',command});
+ const first={kind:'gameMessage',id:randomUUID(),text:'Первое\nсообщение'};
+ const second={kind:'gameMessage',id:randomUUID(),text:'Второе сообщение'};
+ assert.equal((await request('/api/admin/world','222',first)).status,403);
+ assert.equal((await request('/api/admin/world','111',first)).status,200);
+ assert.equal((await request('/api/admin/world','111',first)).status,200);
+ assert.equal((await request('/api/admin/world','111',{...first,text:'Другой текст'})).status,409);
+ assert.equal((await request('/api/admin/world','111',second)).status,200);
+ assert.equal((await sync()).data.world.message.id,first.id);
+ server.emit('close');
+ server=createAppServer(options);
+ assert.equal((await sync()).data.world.message.text,first.text);
+ assert.equal((await sync('222',{kind:'readMessage',id:first.id})).data.world.message.id,second.id);
+ assert.equal((await sync('222',{kind:'readMessage',id:first.id})).data.world.message.id,second.id);
+ assert.equal((await sync('333')).data.world.message.id,first.id);
+ assert.equal((await sync('222',{kind:'readMessage',id:second.id})).data.world.message,undefined);
+ server.emit('close');
+ server=createAppServer(options);
+ assert.equal((await sync()).data.world.message,undefined);
+ assert.equal((await sync('333')).data.world.message.id,first.id);
+ assert.equal((await sync('444')).data.world.message,undefined);
+});
+
+test('renaming requires three verified ads, keeps credits on name conflict and persists across restart',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-rename-'));
+ const databasePath=join(directory,'game.sqlite');
+ let now=Date.now();
+ const botToken='rename-test-token',blockId='50001',secret='rename_ads_test_secret_12345678901';
+ const options={botToken,game:{databasePath,databaseUrl:'',clock:()=>now,hospitalAdBlockId:blockId,hospitalAdRewardSecret:secret}};
+ const store=await openGameStore(databasePath);
+ await store.change('123',()=>({state:{...fresh(now),characterName:'Первый'},events:[],nameKey:'первый'}));
+ await store.change('456',()=>({state:{...fresh(now),characterName:'Занято'},events:[],nameKey:'занято'}));
+ await store.close();
+ let server=createAppServer(options);
+ t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
+ const game=(command={kind:'sync'})=>appRequest(server,'/api/game',{location:'room',command},{authorization:'Bearer '+issueGameSession('123',botToken)});
+ const reward=(timestamp,key=secret)=>appRequest(server,`/api/hospital/ad-reward?key=${key}&userid=123&block=${blockId}&timestamp=${timestamp}`);
+ assert.equal((await game({kind:'rename',name:'Новое'})).data.state.characterName,'Первый');
+ const before=(await game()).data.state;
+ for(let i=0;i<3;i++){
+  now+=10_000;
+  const start=await game({kind:'renameAdStart'});
+  assert.ok(start.data.renameAdAttempt);
+  assert.equal(start.data.state.renameAdProgress,undefined);
+  const stamp=Math.floor(now/1000);
+  assert.equal((await reward(stamp,'wrong')).status,403);
+  await reward(stamp);
+  await reward(stamp);
+  assert.equal((await game()).data.renameAds.watched,i+1);
+ }
+ server.emit('close');server=createAppServer(options);
+ assert.equal((await game()).data.renameAds.watched,3);
+ assert.equal((await game({kind:'rename',name:'Занято'})).status,409);
+ assert.equal((await game()).data.renameAds.watched,3);
+ const renamed=await game({kind:'rename',name:'Новое'});
+ assert.equal(renamed.data.state.characterName,'Новое');
+ assert.equal(renamed.data.renameAds.watched,0);
+ assert.deepEqual(renamed.data.state.economy,before.economy);
+ assert.equal((await game({kind:'rename',name:'Бесплатно'})).data.state.characterName,'Новое');
+ server.emit('close');server=createAppServer(options);
+ assert.equal((await game()).data.state.characterName,'Новое');
+});

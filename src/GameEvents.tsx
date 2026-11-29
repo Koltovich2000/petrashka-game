@@ -1,3 +1,4 @@
+import {serverNow as clockNow} from './gameClock';
 import {useEffect,useRef,useState} from 'react';
 import {TUTORIAL} from './balance';
 import {dailyDay,dailyStart,newDaily,nextDailyReset,tasks,type DailyReward} from './dailyTasks';
@@ -13,10 +14,10 @@ const votePlural=new Intl.PluralRules('ru-RU');
 const voteWords:Record<string,string>={one:'голос',few:'голоса',many:'голосов',other:'голоса'};
 
 export function useWorldClock(serverNow?:number){
- const [now,setNow]=useState(serverNow??Date.now());
+ const [now,setNow]=useState(serverNow??clockNow());
  useEffect(()=>{
-  const offset=(serverNow??Date.now())-Date.now();
-  function tick(){setNow(Date.now()+offset);}
+  const offset=(serverNow??clockNow())-clockNow();
+  function tick(){setNow(clockNow()+offset);}
   tick();
   const timer=window.setInterval(tick,1000);
   return()=>window.clearInterval(timer);
@@ -150,11 +151,40 @@ function PollNotice({poll,serverNow,playerId,suspended,onVote}:{poll:PollState;s
  </>;
 }
 
-export function WorldNotice({world,playerId,suspended,onVote}:{world:WorldState;playerId:string;suspended:boolean;onVote:Vote}){
- const {paused,poll,now}=world;
- if(!paused&&!poll)return null;
+function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldState['message']>;suspended:boolean;onRead:(id:string)=>Promise<boolean>}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ useEffect(()=>{
+  const node=dialog.current;
+  if(!suspended&&!node?.open)node?.showModal();
+  if(suspended&&node?.open)node.close();
+ },[suspended]);
+ async function dismiss(){
+  if(busy)return;
+  setBusy(true);setError('');
+  try{
+   if(!await onRead(message.id))setError('Не удалось закрыть сообщение. Попробуй ещё раз.');
+  }catch{setError('Не удалось закрыть сообщение. Попробуй ещё раз.');}
+  finally{setBusy(false);}
+ }
+ return <dialog ref={dialog} className="event-dialog poll-dialog message-dialog" aria-labelledby="game-message-title"
+  onCancel={event=>{event.preventDefault();void dismiss();}}>
+  <div className="poll-card">
+   <h2 id="game-message-title" className="poll-title"><GameIcon name="megaphone"/>Сообщение<GameIcon name="megaphone"/></h2>
+   <button type="button" className="event-close" aria-label="Закрыть сообщение" disabled={busy} onClick={()=>void dismiss()}>×</button>
+   <p className="game-message-text" dir="auto">{message.text}</p>
+   {error&&<p role="alert">{error}</p>}
+  </div>
+ </dialog>;
+}
+
+export function WorldNotice({world,playerId,suspended,onVote,onReadMessage}:{world:WorldState;playerId:string;suspended:boolean;onVote:Vote;onReadMessage:(id:string)=>Promise<boolean>}){
+ const {paused,poll,now,message}=world;
+ if(!paused&&!poll&&!message)return null;
  return <section className="world-events" aria-label="Объявления игры">
   {paused&&<p className="world-paused" role="status">Петрашка поставил на паузу игру</p>}
-  {poll&&<PollNotice key={poll.id} poll={poll} serverNow={now} playerId={playerId} suspended={suspended} onVote={onVote}/>}
+  {message&&<MessageNotice key={message.id} message={message} suspended={suspended} onRead={onReadMessage}/>}
+  {poll&&<PollNotice key={poll.id} poll={poll} serverNow={now} playerId={playerId} suspended={suspended||Boolean(message)} onVote={onVote}/>}
  </section>;
 }

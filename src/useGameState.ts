@@ -1,3 +1,4 @@
+import {syncGameClock,gameNow,serverNow} from './gameClock';
 import {useRef,useState,type RefObject} from 'react';
 import type {Location} from './activities';
 import {beginIntro,KEY,parseSave,type Game} from './game';
@@ -17,6 +18,7 @@ export function useGameState(profile:TelegramProfile|undefined,location:RefObjec
    return loaded.introCompleted&&!loaded.closet?{...loaded,closet:starterCloset(parseOutfit(localStorage.getItem(wardrobeKey)))}:loaded;
   }catch{return beginIntro();}
  });
+ const [renameAds,setRenameAds]=useState<HospitalAds>();
  const [world,setWorld]=useState<WorldState>();
  const [hospitalPaymentPending,setHospitalPaymentPending]=useState(false);
  const [hospitalAds,setHospitalAds]=useState<HospitalAds>();
@@ -34,9 +36,9 @@ export function useGameState(profile:TelegramProfile|undefined,location:RefObjec
   catch{setError('Не удалось сохранить прогресс');return false;}
  }
 
- async function send(command:GameCommand):Promise<{before:Game;state:Game;hospitalAdAttempt?:string}|null>{
+ async function send(command:GameCommand):Promise<{before:Game;state:Game;hospitalAdAttempt?:string;renameAdAttempt?:string}|null>{
   if(!profile){
-   const before=current.current,state=runGameCommand(before,command,Date.now(),location.current,import.meta.env.DEV);
+   const before=current.current,state=runGameCommand(before,command,gameNow(),location.current,import.meta.env.DEV,serverNow());
    if(!commit(state)&&command.kind==='admin')return null;
    return {before,state};
   }
@@ -56,7 +58,7 @@ export function useGameState(profile:TelegramProfile|undefined,location:RefObjec
     if(response.status===401){setError('Сессия истекла. Открой игру заново через Telegram.');return null;}
     if(response.status===403){setError('Для этого действия нужен доступ администратора.');return null;}
     if(response.status===409&&command.kind==='vote'){setError('Голосование уже завершилось.');return null;}
-    if(response.status===409&&command.kind==='intro'){
+    if(response.status===409&&(command.kind==='intro'||command.kind==='rename')){
      const failure=await response.json();
      if(failure.error==='character_name_taken'){
       setNameError('Это имя уже занято. Придумай другое.');
@@ -64,16 +66,18 @@ export function useGameState(profile:TelegramProfile|undefined,location:RefObjec
      }
     }
     if(!response.ok)throw new Error('Game state unavailable');
-    const {state,world,needsCharacterName,hospitalPaymentPending:paymentPending,hospitalAds,hospitalAdAttempt,notifications}=await response.json() as
-     {state:Game;world?:WorldState;needsCharacterName?:boolean;hospitalPaymentPending?:boolean;hospitalAds?:HospitalAds;hospitalAdAttempt?:string;notifications?:NotificationStatus};
+    const {state,world,needsCharacterName,hospitalPaymentPending:paymentPending,hospitalAds,hospitalAdAttempt,renameAds,renameAdAttempt,notifications}=await response.json() as
+     {state:Game;world?:WorldState;needsCharacterName?:boolean;hospitalPaymentPending?:boolean;hospitalAds?:HospitalAds;hospitalAdAttempt?:string;renameAds?:HospitalAds;renameAdAttempt?:string;notifications?:NotificationStatus};
+    if(world)syncGameClock(world.now,state.updated);
     setWorld(world);
     setHospitalPaymentPending(Boolean(paymentPending));
     setHospitalAds(hospitalAds);
+    setRenameAds(renameAds);
     setNotifications(notifications);
     setNeedsCharacterName(Boolean(needsCharacterName));
     setReady(true);
     commit(state);
-    return {before,state,hospitalAdAttempt};
+    return {before,state,hospitalAdAttempt,renameAdAttempt};
    }catch{setError('Связь с сервером игры прервалась.');return null;}
    finally{window.clearTimeout(timeout);}
   }).finally(()=>{pending.current--;});
@@ -81,5 +85,5 @@ export function useGameState(profile:TelegramProfile|undefined,location:RefObjec
   return task;
  }
 
- return {game,current,ready,error,commit,send,key,world,hospitalPaymentPending,hospitalAds,notifications,needsCharacterName,nameError,clearNameError:()=>setNameError('')};
+ return {game,current,ready,error,commit,send,key,world,renameAds,hospitalPaymentPending,hospitalAds,notifications,needsCharacterName,nameError,clearNameError:()=>setNameError('')};
 }

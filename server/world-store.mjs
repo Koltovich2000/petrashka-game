@@ -1,4 +1,12 @@
 export const worldTables=`
+ CREATE TABLE IF NOT EXISTS petrashka_game_messages (
+  id TEXT PRIMARY KEY, admin_id TEXT NOT NULL, text TEXT NOT NULL, created_at BIGINT NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS petrashka_game_message_receipts (
+  message_id TEXT NOT NULL REFERENCES petrashka_game_messages(id), player_id TEXT NOT NULL,
+  read_at BIGINT, PRIMARY KEY(message_id,player_id)
+ );
+ CREATE INDEX IF NOT EXISTS petrashka_game_messages_unread ON petrashka_game_message_receipts(player_id,read_at,message_id);
  CREATE TABLE IF NOT EXISTS petrashka_pauses (started_at BIGINT PRIMARY KEY, ends_at BIGINT);
  CREATE TABLE IF NOT EXISTS petrashka_polls (
   id TEXT PRIMARY KEY, question TEXT NOT NULL, options TEXT NOT NULL, started_at BIGINT NOT NULL, ends_at BIGINT NOT NULL
@@ -58,6 +66,12 @@ export function worldStore(transaction){
     const world=yield* settleWorld(now);
     const rows=yield ['SELECT started_at,ends_at FROM petrashka_pauses ORDER BY started_at'];
     const snapshot={now,pauses:pausePeriods(rows),poll:null};
+    if(playerId&&!admin){
+     const [message]=yield [`SELECT m.id,m.text,m.created_at FROM petrashka_game_messages m
+      JOIN petrashka_game_message_receipts r ON r.message_id=m.id
+      WHERE r.player_id=? AND r.read_at IS NULL ORDER BY m.created_at,m.id LIMIT 1`,playerId];
+     if(message)snapshot.message={id:message.id,text:message.text,createdAt:Number(message.created_at)};
+    }
     const poll=world.poll;
     if(!poll||poll.removed_id||!playerId)return snapshot;
     const options=JSON.parse(poll.options);
@@ -73,6 +87,23 @@ export function worldStore(transaction){
     snapshot.poll={id:poll.id,question:poll.question,options,endsAt,choice:vote?.choice??null,
      counts:admin||vote||endsAt<=now?counts:null,totalVotes:counts.reduce((sum,value)=>sum+value,0),...(admin?{manualCounts}:{})};
     return snapshot;
+   });
+  },
+  async createMessage(adminId,id,text,clock){
+   return transaction(function*(){
+    const [same]=yield ['SELECT admin_id,text FROM petrashka_game_messages WHERE id=?',id];
+    if(same)return same.admin_id===adminId&&same.text===text;
+    const [latest]=yield ['SELECT MAX(created_at) AS latest FROM petrashka_game_messages'];
+    const at=Math.max(clock(),Number(latest.latest??-1)+1);
+    yield ['INSERT INTO petrashka_game_messages VALUES (?,?,?,?)',id,adminId,text,at];
+    yield [`INSERT INTO petrashka_game_message_receipts (message_id,player_id)
+     SELECT ?,id FROM petrashka_players`,id];
+    return true;
+   });
+  },
+  async readMessage(playerId,id,clock){
+   return transaction(function*(){
+    yield ['UPDATE petrashka_game_message_receipts SET read_at=? WHERE player_id=? AND message_id=? AND read_at IS NULL',clock(),playerId,id];
    });
   },
   async setPause(paused,clock){

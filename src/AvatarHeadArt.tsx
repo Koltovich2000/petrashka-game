@@ -1,4 +1,5 @@
 import {useId,type ReactNode,type SVGProps} from 'react';
+import {HairPaintArt} from './WaterPaintArt';
 import type {HairWetness} from './hair';
 
 const portraitHair='M0 0H627V405H555L529 389H511L490 406L477 420V287L465 266L443 240L420 218L400 203L384 211L357 235L338 263L333 285L321 281L308 263L302 222L259 263H246L232 235L206 257L179 287L174 318V416L164 401L146 390L128 390L111 405H0Z';
@@ -30,16 +31,19 @@ function HairTint({path,wetness,children}:{path:string;wetness:HairWetness;child
  </>;
 }
 
-type HeadProps=SVGProps<SVGSVGElement>&{expression?:number;range?:boolean;wetness?:HairWetness};
-export function AvatarHeadArt({expression=0,range=false,wetness=0,...svg}:HeadProps){
+type HeadProps=SVGProps<SVGSVGElement>&{expression?:number;range?:boolean;wetness?:HairWetness;showWaterPaint?:boolean};
+export function AvatarHeadArt({expression=0,range=false,wetness=0,showWaterPaint=true,...svg}:HeadProps){
  const size=range?724:627;
  const width=range?2172:1254,height=range?724:1254;
  const x=-(range?expression:expression%2)*size,y=range?0:-Math.floor(expression/2)*size;
  const href=range?'/assets/range-emotions.webp':'/assets/pixel-heads.webp';
+ const outline=range?rangeHair[expression]:portraitHair;
  const sprite=<image href={href} x={x} y={y} width={width} height={height}/>;
  return <svg {...svg} viewBox={`0 0 ${size} ${size}`} overflow="hidden" data-hair-wetness={wetness}>
   {sprite}
-  <HairTint path={range?rangeHair[expression]:portraitHair} wetness={wetness}>{sprite}</HairTint>
+  <HairTint path={outline} wetness={wetness}>{sprite}</HairTint>
+  <defs><path data-hair-outline="" d={outline}/></defs>
+  {showWaterPaint&&<HairPaintArt width={size} height={size} outline={outline}>{sprite}</HairPaintArt>}
   {wetness>=2&&<g transform={`scale(${size/627})`} stroke="#d4f4ff" strokeOpacity={wetness>=3?.82:.63} strokeWidth="5" strokeLinecap="round" fill="none" pointerEvents="none">
    <path d="M259 108l26 10 18 2"/>
    {wetness>=3&&<path d="M454 114l-8-19-12-14"/>}
@@ -49,5 +53,9 @@ export function AvatarHeadArt({expression=0,range=false,wetness=0,...svg}:HeadPr
 }
 
 export function ComputerHair({wetness}:{wetness:HairWetness}){
- return <HairTint path={profileHair} wetness={wetness}><image href="/assets/computer-profile.webp" width="1148" height="1370"/></HairTint>;
+ const sprite=<image href="/assets/computer-profile.webp" width="1148" height="1370"/>;
+ return <>
+  <HairTint path={profileHair} wetness={wetness}>{sprite}</HairTint>
+  <HairPaintArt x={185} y={65} width={575} height={575} outline={profileHair}>{sprite}</HairPaintArt>
+ </>;
 }

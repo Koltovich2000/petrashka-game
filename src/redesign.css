@@ -609,3 +609,18 @@ html[data-effects=light] .range-impact{text-shadow:none}
 .tads-banner img{max-width:100%;object-fit:contain}
 .game-shell:has(>.tads-banner:not([hidden]))>.bottom-nav{grid-row:3;position:relative;inset:auto}
 .game-shell>.tads-banner{grid-row:4}
+
+.player-name{display:flex;align-items:center;gap:4px;min-width:0}
+.player-name>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(15px,4.5vw,20px);line-height:1.1}
+.modern button.rename-pencil{flex:none;width:25px;height:25px;padding:3px;border:0;background:transparent;box-shadow:none}
+.rename-pencil .game-icon{width:100%;height:100%}
+.rename-card label{display:grid;gap:8px;margin-top:12px}
+.rename-card input{width:100%;min-width:0;padding:10px;font:inherit;border:1px solid #7384c5;border-radius:8px;background:#161b3a;color:#f6f7ff}
+.rename-card p{margin:0;font-size:14px;line-height:1.4}
+.rename-ad{display:flex;align-items:center;justify-content:center;gap:8px}
+
+.volume-setting{display:grid;gap:10px;margin:18px 0;text-align:left}
+.volume-setting input[type=range]{width:100%;accent-color:#ffd36f}
+
+.settings-save{display:flex;justify-content:center;margin-top:24px}
+.settings-save button{min-width:160px}

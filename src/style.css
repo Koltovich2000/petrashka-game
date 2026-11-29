@@ -121,3 +121,6 @@ button.intro-image-next:not(.mascot):not(.mini-stats button):active{transform:no
 .intro-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .telegram-entry{max-width:none;padding:calc(16px + var(--app-safe-top)) calc(16px + var(--app-safe-right)) calc(16px + var(--app-safe-bottom)) calc(16px + var(--app-safe-left));}
+
+.water-stain{animation:water-stain-dry 5s linear both}
+@keyframes water-stain-dry{0%,70%{opacity:.94}100%{opacity:0}}

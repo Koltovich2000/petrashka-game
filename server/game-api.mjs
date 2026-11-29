@@ -1,3 +1,4 @@
+import {renameAdsStatus,startRenameAd,cancelRenameAd,recordRenameAd} from './rename-ads.mjs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {advance,beginIntro,parseSave,setAdminStat} from '../src/game.ts';
@@ -68,7 +69,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
  }
  const worldState=snapshot=>({
   now:snapshot.now,paused:snapshot.pauses.at(-1)?.end===null,
-  poll:snapshot.poll,
+  poll:snapshot.poll,message:snapshot.message,
  });
  const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  return {
@@ -83,7 +84,8 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    if(!/^[1-9]\d{0,15}$/.test(id)||!Number.isSafeInteger(timestamp)||timestamp<=0)return json(res,400,{error:'invalid_reward'});
    try{
     await changeHospitalState(id,(state,at)=>({
-     state:hospitalCheckoutActive(state,at)?state:recordHospitalAd(state,at,timestamp),
+     state:hospitalCheckoutActive(state,at)?state:state.renameAdProgress?.attempt
+      ?recordRenameAd(state,at,timestamp):recordHospitalAd(state,at,timestamp),
     }),'ads');
     return json(res,200,{ok:true});
    }catch(error){
@@ -97,7 +99,10 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
   },
   async changeWorld(adminId,command){
    const store=await getStore();
-   if(command.kind==='pause')await store.world.setPause(command.paused,clock);
+   if(command.kind==='gameMessage'){
+    if(!await store.world.createMessage(adminId,command.id,command.text,clock))throw conflict('broadcast_conflict');
+   }
+   else if(command.kind==='pause')await store.world.setPause(command.paused,clock);
    else if(command.kind==='removePoll')await store.world.removePoll(command.id,clock);
    else if(command.kind==='manualVotes'){
     if(!await store.world.setManualVotes(command.id,command.counts,adminId,clock))throw conflict('poll_closed');
@@ -205,6 +210,10 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      if(typeof command.enabled!=='boolean')return json(res,400,{error:'invalid_notification_preference'});
      await notifications.preference(id,command.enabled);
     }
+    if(command.kind==='readMessage'){
+     if(typeof command.id!=='string'||!/^[-a-zA-Z0-9]{36}$/.test(command.id))return json(res,400,{error:'invalid_message'});
+     await store.world.readMessage(id,command.id,clock);
+    }
     if(command.kind==='vote'){
      if(typeof command.pollId!=='string'||command.pollId.length!==36||!Number.isInteger(command.choice)||command.choice<0||command.choice>=pollLimits.options){
       return json(res,400,{error:'invalid_vote'});
@@ -218,22 +227,39 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     const action=command.kind==='admin'&&!paused?{id:randomUUID(),adminId:id,at,request:'legacy-edit'}:undefined;
     let needsCharacterName=false;
     let hospitalAdAttempt;
+    let renameAdAttempt;
     const state=await store.change(id,(raw,registeredName)=>{
      const previous=readState(raw,gameAt);
      const settled=settleGame(previous,gameAt,pauses,at);
      const paymentPending=hospitalCheckoutActive(settled,at);
      const blocked=paused&&command.kind!=='dailyClaim'||command.kind==='discharge'&&paymentPending;
      let state=settled;
-     if(command.kind==='hospitalAdCancel')state=cancelHospitalAd(settled,command.attempt);
+     if(command.kind==='renameAdCancel')state=cancelRenameAd(settled,command.attempt);
+     else if(command.kind==='renameAdStart'){
+      if(ads&&!paused&&registeredName){
+       const started=startRenameAd(settled,at);
+       state=started.state;renameAdAttempt=started.attempt;
+      }
+     }
+     else if(command.kind==='hospitalAdCancel')state=cancelHospitalAd(settled,command.attempt);
      else if(command.kind==='hospitalAdStart'){
       if(ads&&!paused&&!paymentPending){
        const started=startHospitalAd(settled,command.startedAt,at);
        state=started.state;
+       if(state.renameAdProgress?.attempt)state=cancelRenameAd(state,state.renameAdProgress.attempt.id);
        hospitalAdAttempt=started.attempt;
       }
      }else if(!blocked&&command.kind!=='vote')state=runGameCommand(settled,command,gameAt,body.location,admin,at,pauses);
      if(settled.hospital&&!state.hospital)delete state.hospitalAdProgress;
      let nameKey;
+     if(command.kind==='rename'&&!paused&&registeredName){
+      const name=parseCharacterName(command.name);
+      if(!name)return {state:settled,events:[]};
+      if((settled.renameAdProgress?.watched??0)<3)return {state:settled,events:[]};
+      state={...state,characterName:name};
+      delete state.renameAdProgress;
+      nameKey=characterNameKey(name);
+     }
      if(command.kind==='intro'&&!registeredName){
       const name=parseCharacterName(settled.introCompleted?command.characterName:state.characterName);
       if(name&&state.introCompleted){
@@ -251,9 +277,9 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     }
     await notifications.observe(id);
     const notificationStatus=await notifications.status(id);
-    const {hospitalInvoice:_invoice,hospitalReceipts:_receipts,hospitalAdProgress:_adProgress,lastHospitalAdReward:_adReward,...publicState}=state;
+    const {hospitalInvoice:_invoice,hospitalReceipts:_receipts,hospitalAdProgress:_adProgress,lastHospitalAdReward:_adReward,renameAdProgress:_renameProgress,...publicState}=state;
     return json(res,200,{state:publicState,needsCharacterName,world:worldState(snapshot),
-     notifications:notificationStatus,hospitalPaymentPending:hospitalCheckoutActive(state,at),hospitalAds:hospitalAdsStatus(state,ads,at),hospitalAdAttempt});
+     notifications:notificationStatus,hospitalPaymentPending:hospitalCheckoutActive(state,at),hospitalAds:hospitalAdsStatus(state,ads,at),hospitalAdAttempt,renameAds:renameAdsStatus(state,ads,at),renameAdAttempt});
    }catch(error){
     if(error.code==='character_name_taken')return json(res,409,{error:error.code});
     console.error('Game state transaction failed',error);

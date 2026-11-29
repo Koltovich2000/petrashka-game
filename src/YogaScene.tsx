@@ -1,3 +1,4 @@
+import {gameNow} from './gameClock';
 import {useEffect,useState,type CSSProperties} from 'react';
 import {FurnitureArt} from './FurnitureArt';
 import {HygieneEffects} from './HygieneEffects';
@@ -9,11 +10,11 @@ import {yogaFrame,type YogaPose} from './yoga';
 const poseLabels:Record<YogaPose,string>={tree:'Поза дерева',warrior:'Поза воина',child:'Поза ребёнка'};
 
 export function YogaScene({started,seed,stored,outfit,hygiene,wetness}:{started:number;seed:number;stored:{x:number;y:number};outfit:Outfit;hygiene:number;wetness:HairWetness}){
- const [elapsed,setElapsed]=useState(()=>Math.max(0,Date.now()-started));
+ const [elapsed,setElapsed]=useState(()=>Math.max(0,gameNow()-started));
  const {phase,start,duration,pose}=yogaFrame(elapsed,seed);
  const boundary=start+duration;
  useEffect(()=>{
-  const timer=window.setTimeout(()=>setElapsed(Math.max(boundary,Date.now()-started)),Math.max(0,started+boundary-Date.now()));
+  const timer=window.setTimeout(()=>setElapsed(Math.max(boundary,gameNow()-started)),Math.max(0,started+boundary-gameNow()));
   return()=>window.clearTimeout(timer);
  },[started,boundary]);
 

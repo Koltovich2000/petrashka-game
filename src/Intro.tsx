@@ -77,7 +77,7 @@ export function Intro({index,onNext,onFinish,error,requireName,renaming,nameErro
         <h2>{renaming?'Выбери уникальное имя':'Первый день в Москве'}</h2>
         <label className="intro-name-label">Имя персонажа
           <input type="text" value={name} onChange={event=>{setName(event.target.value);onNameChange();}} maxLength={maxCharacterNameLength}
-            placeholder={requireName?'Введи имя':defaultCharacterName} autoComplete="off" disabled={saving} dir="auto"
+            placeholder="Придумай имя персонажу" autoComplete="off" disabled={saving} dir="auto"
             required={requireName} aria-invalid={Boolean(nameError)} aria-describedby={nameError?'character-name-error':undefined}/>
         </label>
         {nameError&&<p id="character-name-error" role="alert">{nameError}</p>}

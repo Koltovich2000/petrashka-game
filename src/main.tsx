@@ -1,3 +1,10 @@
+import {initializeMenuSound} from './menuSound';
+import {useAudioSettings} from './audioSettings';
+import {DogShelterNotice} from './DogShelterNotice';
+import {serverNow} from './gameClock';
+import {WaterPaintContext} from './WaterPaintContext';
+import {useWaterPaint} from './useWaterPaint';
+import {RenameDialog} from './RenameDialog';
 import {TadsBanner} from './TadsBanner';
 import {lightweightEffects} from './performance';
 import {NotificationSettings} from './NotificationSettings';
@@ -23,8 +30,8 @@ import { catalog,starterCloset,type Category } from './wardrobe';
 import { HomeScreen,stats } from './HomeScreen';
 import {rubles,playerLevel} from './economy';
 import {useGameState} from './useGameState';
+import {useBackgroundMusic} from './useBackgroundMusic';
 import {HospitalScreen} from './HospitalScreen';
-import {hospitalRules} from './hospital';
 import {defaultCharacterName,parseCharacterName} from './characterName';
 const Shop=lazy(()=>import('./Shop').then(m=>({default:m.Shop})));
 const Wardrobe=lazy(()=>import('./WardrobeScreen').then(m=>({default:m.Wardrobe})));
@@ -35,6 +42,7 @@ const AdminDashboard=lazy(()=>import('./AdminDashboard').then(m=>({default:m.Adm
 document.documentElement.dataset.effects=lightweightEffects?'light':'full';
 const tabs=[{id:'wardrobe',label:'Гардероб'},{id:'range',label:'Полигон'},{id:'room',label:'Главная'},{id:'shop',label:'Магазин'},{id:'gifts',label:'Подарки'}] as const;
 function App({profile}: {profile?:TelegramProfile}){
+ const {settings:audioSettings,change:changeVolume,save:saveVolume}=useAudioSettings();
  const playerId=profile?.id;
  const localAdmin=import.meta.env.DEV&&!inTelegram;
  const suffix=playerId?`:telegram:${playerId}`:'';
@@ -53,9 +61,12 @@ function App({profile}: {profile?:TelegramProfile}){
  const [screen,setScreen]=useState<typeof tabs[number]['id']>('room');
  const [visited,setVisited]=useState<ReadonlySet<string>>(()=>new Set(['room']));
  useEffect(()=>{setVisited(previous=>previous.has(screen)?previous:new Set([...previous,screen]));},[screen]);
+ const [renameOpen,setRenameOpen]=useState(false);
  const [notebook,setNotebook]=useState(false);
  const [adminOpen,setAdminOpen]=useState(false);
- const {game,current:ref,ready,error,commit,send,key,world,hospitalPaymentPending,hospitalAds,notifications,needsCharacterName,nameError,clearNameError}=useGameState(profile,locationRef);
+ const {game,current:ref,ready,error,commit,send,key,world,renameAds,hospitalPaymentPending,hospitalAds,notifications,needsCharacterName,nameError,clearNameError}=useGameState(profile,locationRef);
+ const waterPaint=useWaterPaint(game.hairPaint,send);
+ useBackgroundMusic(ready&&game.sleepUntil===null);
  const shell=useRef<HTMLDivElement>(null);
  const [tourDialog,setTourDialog]=useState<TourSection|null>(null);
  const [tourBusy,setTourBusy]=useState(false);
@@ -122,7 +133,7 @@ function App({profile}: {profile?:TelegramProfile}){
   window.addEventListener('pageshow',visibility);
   const sync=(e:StorageEvent)=>{if(!profile&&e.key===key&&e.newValue){
    // A storage listener displays the other tab's state without writing it back.
-   commit(parseSave(e.newValue),false);
+   commit(parseSave(e.newValue,serverNow(),true),false);
   }};
   window.addEventListener('storage',sync);
   return()=>{
@@ -230,7 +241,7 @@ function App({profile}: {profile?:TelegramProfile}){
  }
  if(!ready)return <main className="app"><p role="status">{error||'Загружаем твоё сохранение…'}</p>{error&&<button onClick={()=>void send({kind:'sync'})}>Повторить</button>}</main>;
  const announcements=world&&playerId&&<WorldNotice world={world} playerId={playerId}
-  suspended={adminOpen||(!world.paused&&onboarding)} onVote={async(pollId,choice)=>Boolean(await send({kind:'vote',pollId,choice}))}/>;
+  suspended={renameOpen||adminOpen||(!world.paused&&onboarding)} onReadMessage={async id=>Boolean(await send({kind:'readMessage',id}))} onVote={async(pollId,choice)=>Boolean(await send({kind:'vote',pollId,choice}))}/>;
  const dashboard=profile?.isAdmin&&<Suspense fallback={null}><AdminDashboard token={profile.gameToken} onOpenChange={setAdminOpen}/></Suspense>;
  if(!game.introCompleted||needsCharacterName)return <>{announcements}
   <div inert={world?.paused&&!needsCharacterName}>
@@ -240,17 +251,18 @@ function App({profile}: {profile?:TelegramProfile}){
   </div>
   {dashboard&&<div className="modern admin-entry">{dashboard}</div>}
  </>;
- if(game.hospital)return <>{announcements}<div inert={world?.paused}><HospitalScreen game={game} hospital={game.hospital} error={error}
+ if(game.hospital)return <WaterPaintContext.Provider value={waterPaint.value}>{announcements}<div inert={world?.paused}><HospitalScreen game={game} hospital={game.hospital} error={error}
   paymentPending={hospitalPaymentPending} ads={hospitalAds} onPayDebt={payHospitalDebt}
   onStartAd={async startedAt=>(await send({kind:'hospitalAdStart',startedAt}))?.hospitalAdAttempt}
   onCancelAd={async attempt=>{await send({kind:'hospitalAdCancel',attempt});}}
-  onSync={()=>send({kind:'sync'})}/></div>{dashboard&&<div className="modern admin-entry">{dashboard}</div>}</>;
- return <div ref={shell} className={`game-shell modern${activityBusy?' activity-busy':''}`}
+  onSync={()=>send({kind:'sync'})}/></div>{dashboard&&<div className="modern admin-entry">{dashboard}</div>}</WaterPaintContext.Provider>;
+ return <WaterPaintContext.Provider value={waterPaint.value}><div ref={shell} className={`game-shell modern${activityBusy?' activity-busy':''}`}
   data-guided={guideActive&&!openTourDialog||undefined} onClickCapture={noticeOnClick}>
  {activityBusy&&activityNotice&&<div key={activityNotice.id} className="activity-notice" role="status"
   data-below={activityNotice.y<100} style={{left:activityNotice.x,top:activityNotice.y}}
   onAnimationEnd={()=>setActivityNotice(notice=>notice?.id===activityNotice.id?null:notice)}>{activityNotice.text}</div>}
  {dashboard}
+ <DogShelterNotice game={game} playerKey={playerId??'local'} suspended={Boolean(world?.paused||world?.poll||world?.message||adminOpen||renameOpen||help||onboarding)}/>
  {localAdmin&&<Suspense fallback={null}>
   <AdminPanel game={game} local={localAdmin} error={error}
    onSet={async values=>{
@@ -261,9 +273,14 @@ function App({profile}: {profile?:TelegramProfile}){
    onChange={update=>{if(localAdmin)commit(update(ref.current));}}/>
  </Suspense>}
  <div className="game-header">
-  <PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={game.economy.balance} wetness={wetness} onHelp={()=>setHelp(true)} onTasks={screen==='room'?openNotebook:undefined} taskReward={Boolean(game.dailyRewards?.length)}/>
+  <PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={game.economy.balance} wetness={wetness} onHelp={()=>setHelp(true)} onRename={!onboarding?()=>{clearNameError();setRenameOpen(true);}:undefined} onTasks={screen==='room'?openNotebook:undefined} taskReward={Boolean(game.dailyRewards?.length)}/>
   {announcements}
  </div>
+ {renameOpen&&<RenameDialog name={parseCharacterName(game.characterName)??defaultCharacterName} ads={renameAds} error={nameError}
+  onClose={()=>setRenameOpen(false)} onChange={clearNameError}
+  onRename={async name=>{const result=await send({kind:'rename',name});return Boolean(result&&result.state.characterName===name);}}
+  onStart={async()=>(await send({kind:'renameAdStart'}))?.renameAdAttempt}
+  onCancel={async attempt=>{await send({kind:'renameAdCancel',attempt});}} onSync={()=>send({kind:'sync'})}/>}
  {notebook&&(!onboarding||guideActive)&&<DailyNotebook game={game} serverNow={world?.now} onClose={()=>setNotebook(false)}
   onClaim={async reward=>{
    const result=await send({kind:'dailyClaim',...reward});
@@ -272,7 +289,7 @@ function App({profile}: {profile?:TelegramProfile}){
  {openTourDialog&&<TourDialog section={openTourDialog} busy={tourBusy} error={tourError} onContinue={()=>void continueTour()}/>}
  <div className="game-pages" inert={world?.paused}>{tabs.map(tab=><main key={tab.id} hidden={screen!==tab.id} className="app game-page" data-screen={tab.id}><Suspense fallback={<p role="status">Загружаем…</p>}>
   {tab.id==='room'&&<>
-   <HomeScreen location={location} onLocationChange={changeLocation} active={screen==='room'} wallTime={world?.now??Date.now()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} onMove={(id,x,y)=>void send({kind:'move',id,x,y})} guideRoot={guideActive&&inCareTutorial?shell:undefined}/>
+   <HomeScreen location={location} onLocationChange={changeLocation} active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} onMove={(id,x,y)=>void send({kind:'move',id,x,y})} guideRoot={guideActive&&inCareTutorial?shell:undefined}/>
   </>}
   {tab.id==='wardrobe'&&(screen==='wardrobe'||visited.has('wardrobe'))&&<Wardrobe closet={closet} balance={game.economy.balance} level={level} wetness={wetness} onSelect={selectClothing}/>}
   {tab.id==='shop'&&(screen==='shop'||visited.has('shop'))&&<Shop game={game} onAdoptDog={async dogName=>{
@@ -281,7 +298,7 @@ function App({profile}: {profile?:TelegramProfile}){
   }} onSurrenderDog={async()=>(await send({kind:'surrenderDog'}))?.state.dogCare?.sheltered===true}
    onReclaimDog={async()=>Boolean((await send({kind:'reclaimDog'}))?.state.dog)}
    onBuyDogFood={()=>void send({kind:'buyDogFood'})} onBuy={id=>void send({kind:'buyFurniture',id})}/>}
-  {tab.id==='range'&&screen==='range'&&<RangeScreen outfit={closet.outfit} wetness={wetness}/>}
+  {tab.id==='range'&&screen==='range'&&<RangeScreen outfit={closet.outfit} wetness={wetness} onHairPaint={waterPaint.paintHair} onSurfacePaint={waterPaint.paintSurface} onSprayEnd={waterPaint.flush} sprayBlocked={Boolean(world?.paused||world?.message||adminOpen||renameOpen||help)}/>}
   {tab.id==='gifts'&&(screen==='gifts'||visited.has('gifts'))&&<GiftsScreen active={screen==='gifts'}/>}
  </Suspense></main>)}</div>
  <nav className="bottom-nav" aria-label="Разделы игры"><div>{tabs.map(tab=><button key={tab.id} data-guide-tab={tab.id} className={tab.id==='range'?'range-tab':undefined} disabled={onboarding&&(world?.paused||tab.id!==tourSection)} aria-current={screen===tab.id?'page':undefined} onClick={()=>openTab(tab.id)}>
@@ -292,7 +309,12 @@ function App({profile}: {profile?:TelegramProfile}){
  <div className={'toast '
 +(toast||error?'visible':'')} role="status">{error||toast}</div>
  {profile&&notifications?.configured&&!notifications.prompted&&!onboarding&&!world?.paused&&!help&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Разрешить уведомления"><NotificationSettings status={notifications} onChange={changeNotifications} offer/></section></div>}
- {help&&<div className="overlay" onClick={()=>setHelp(false)}><section className="modal" role="dialog" aria-modal="true" aria-label="Как играть"><button className="round close" autoFocus onClick={()=>setHelp(false)}>✕</button>{profile&&notifications&&<NotificationSettings status={notifications} onChange={changeNotifications}/>}<h2>Забота — это просто 💜</h2><p>Под комнатой можно переключать локации. Коротко нажми на голову, живот, руки, ноги или ступни — Петрашка отреагирует. Правая и левая стороны считаются со стороны персонажа. Чтобы погладить, проведи пальцем или мышью по голове туда и обратно. Зажми Петрашку ниже головы и потяни: он испугается и начнёт раскачиваться. Отпусти — он упадёт на живот, встанет и вернётся в центр. Пока он спит или без сознания, поднимать его нельзя. Падение не отнимает здоровье.</p><p>Корми, гладь, мой Петрашку, играй с ним и укладывай спать. После обучения кнопка «Спать» доступна в любой комнате. Она прерывает текущее занятие. Сон продолжается до кнопки «Разбудить». Во сне потребности заморожены, скорость восстановления энергии зависит от кровати.</p><p>За 10 минут бодрствования сытость и энергия падают на 0,75 пункта, настроение и гигиена — на 0,5. За одно отсутствие учитываются максимум 12 часов. При длительном истощении здоровье теряется на 3 в час после первых двух часов.</p><p>При гигиене ≤50 мокнут штаны; ≤20 появляется запах; ≤10 — какашки. Движение мочалкой туда и обратно даёт +1 к гигиене. В прихожей коснись мяча в воздухе или на полу, чтобы вернуть его. Каждый возврат даёт +1 к настроению. Оба занятия можно продолжать при 100% и остановить кнопкой «Закончить». Начало мытья стоит 2 энергии, начало игры в мяч — 10 энергии. За компьютером в комнате Петрашка играет 10 минут и получает до {activities.computer.mood} пунктов настроения и {computerXP} XP.</p><p>Показатели в комнате показывают текущее состояние Петрашки. Гардероб доступен снизу: пять категорий, по десять вещей. Каждое полное поглаживание туда и обратно даёт +1 к настроению до 70%. Перезарядка: кормление и мячик — 30 сек. Сон доступен без перезарядки. Перезарядки сохраняются после закрытия игры.</p><p>Время идёт и без тебя. При здоровье 0% Петрашка попадает в больницу. Первый час лечения стоит {rubles(hospitalRules.rate)} и начисляется сразу, затем по {rubles(hospitalRules.rate)} каждый час.</p>{playerId&&<p className="muted">Твой Telegram ID: <strong>{playerId}</strong></p>}<p className="muted">{profile?'Прогресс хранится на сервере и привязан к твоему аккаунту Telegram.':'В браузере прогресс и тестовая госпитализация сохраняются на этом устройстве.'}</p></section></div>}</div>;
+ {help&&<div className="overlay"><section className="modal" onClick={event=>event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Настройки"><button className="round close" autoFocus onClick={()=>setHelp(false)}>✕</button>{profile&&notifications&&<NotificationSettings status={notifications} onChange={changeNotifications}/>}<h2>Настройки звука</h2>
+ <label className="volume-setting">Фоновая музыка · {Math.round(audioSettings.music*100)}%
+ <input aria-label="Громкость фоновой музыки" type="range" min="0" max="100" value={Math.round(audioSettings.music*100)} onChange={event=>{getSoundContext();changeVolume('music',Number(event.target.value)/100);}}/></label>
+ <label className="volume-setting">Звуковые эффекты · {Math.round(audioSettings.effects*100)}%
+ <input aria-label="Громкость звуковых эффектов" type="range" min="0" max="100" value={Math.round(audioSettings.effects*100)} onChange={event=>{getSoundContext();changeVolume('effects',Number(event.target.value)/100);}}/></label>
+ <div className="settings-save"><button type="button" onClick={()=>{saveVolume();setHelp(false);}}>Сохранить</button></div></section></div>}</div></WaterPaintContext.Provider>;
 }
 function TelegramEntry(){
  const [profile,setProfile]=useState<TelegramProfile>();
@@ -328,6 +350,7 @@ function TelegramEntry(){
 }
 
 initializeSoundLifecycle();
+initializeMenuSound();
 onTelegramLifecycle(()=>setSoundAppActive(true),()=>setSoundAppActive(false));
 
 createRoot(document.getElementById('root')!).render(inTelegram?<TelegramEntry/>:<App/>);

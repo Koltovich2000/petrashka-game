@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {PollResults,remainingTime,useWorldClock} from './GameEvents';
 import {pollLimits,type WorldState} from './world';
 
-export type WorldCommand={kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll';id:string}|{kind:'manualVotes';id:string;counts:number[]};
+export type WorldCommand={kind:'gameMessage';id:string;text:string}|{kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll';id:string}|{kind:'manualVotes';id:string;counts:number[]};
 function ManualVotes({poll,busy,submit}:{poll:NonNullable<WorldState['poll']>;busy:boolean;submit:(command:WorldCommand)=>Promise<boolean>}){
  const [counts,setCounts]=useState(()=>poll.options.map((_,i)=>String(poll.manualCounts?.[i]??0)));
  const [dirty,setDirty]=useState(false);
@@ -28,6 +28,9 @@ type Props={world?:WorldState;busy:boolean;submit:(command:WorldCommand)=>Promis
 
 export function AdminWorld({world,busy,submit,refresh}:Props){
  const now=useWorldClock(world?.now);
+ const [gameMessage,setGameMessage]=useState('');
+ const [gameMessageSent,setGameMessageSent]=useState(false);
+ const gameDraft=useRef<{text:string;id:string}|undefined>(undefined);
  const [message,setMessage]=useState('');
  const [broadcastSent,setBroadcastSent]=useState(false);
  const broadcastDraft=useRef<{text:string;id:string}|undefined>(undefined);
@@ -55,6 +58,22 @@ export function AdminWorld({world,busy,submit,refresh}:Props){
  }
  if(!world)return <p role="status">Загружаем настройки…</p>;
  return <>
+  <form className="admin-edit" onSubmit={async event=>{
+   event.preventDefault();
+   const text=gameMessage.trim();
+   if(!text||busy)return;
+   if(gameDraft.current?.text!==text)gameDraft.current={text,id:crypto.randomUUID()};
+   if(await submit({kind:'gameMessage',...gameDraft.current})){
+    setGameMessage('');setGameMessageSent(true);gameDraft.current=undefined;
+   }
+  }}>
+   <h3>Сообщение всем игрокам в игре</h3>
+   <p>Игроки увидят окно с сообщением при входе. Накопившиеся сообщения показываются по очереди и закрываются крестиком.</p>
+   <label>Текст сообщения<textarea required maxLength={3000} rows={5} disabled={busy} value={gameMessage}
+    onChange={event=>{setGameMessage(event.target.value);setGameMessageSent(false);}}/></label>
+   <button type="submit" disabled={busy||!gameMessage.trim()}>Отправить всем в игру</button>
+   {gameMessageSent&&<p role="status">Сообщение отправлено в игру.</p>}
+  </form>
   <form className="admin-edit" onSubmit={async event=>{
    event.preventDefault();
    const text=message.trim();

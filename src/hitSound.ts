@@ -1,3 +1,4 @@
+import {getEffectsOutput} from './sound';
 import {trackSoundSource,soundEpoch,isSoundMuted,getSoundContext} from './sound';
 
 const voiceUrls=Array.from({length:5},(_,i)=>`/assets/audio/voice-${i+1}.wav`);
@@ -46,7 +47,7 @@ export function playHitSound(){
    source.buffer=buffers[index];
    const gain=context.createGain();
    gain.gain.value=index<voiceUrls.length?.9:1;
-   source.connect(gain).connect(context.destination);
+   source.connect(gain).connect(getEffectsOutput(context));
    source.onended=()=>{
     source.disconnect();
     gain.disconnect();

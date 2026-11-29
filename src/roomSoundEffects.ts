@@ -1,3 +1,4 @@
+import {getEffectsOutput} from './sound';
 import {trackSoundSource,soundEpoch,getSoundContext,isSoundMuted} from './sound';
 
 const effects={
@@ -47,7 +48,7 @@ export function playRoomSound(kind:Effect,ambient=false){
   nextClip[kind]=index+1;
   const source=trackSoundSource(audio.createBufferSource()),gain=audio.createGain();
   source.buffer=buffer;gain.gain.value=effect.gain;
-  source.connect(gain).connect(audio.destination);
+  source.connect(gain).connect(getEffectsOutput(audio));
   playing=source;
   source.onended=()=>{playing=undefined;source.disconnect();gain.disconnect();};
   source.start(0,index*effect.duration,effect.duration);

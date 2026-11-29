@@ -43,7 +43,7 @@ export function Wardrobe({closet,balance,level,wetness,onSelect}:Props){
    const owned=closet.owned[category].includes(index),locked=!available(index),price=clothingPrice(category,index);
    return <article key={item.name} className={'clothing-card'+(worn===index?' worn':'')+(fitted===index?' fitting':'')}>
     <button type="button" className="clothing-preview" disabled={locked} aria-pressed={fitted===index} onClick={()=>setPreview(index)}>
-     <div className={'item-preview item-'+category}><PixelAvatar outfit={{...defaultOutfit,[category]:index}} viewBox={crops[category]}/></div>
+     <div className={'item-preview item-'+category}><PixelAvatar outfit={{...defaultOutfit,[category]:index}} viewBox={crops[category]} showWaterPaint={false}/></div>
      <strong>{item.name}</strong>
     </button>
     {fitted===index&&worn!==index?<button type="button" className={owned?'clothing-buy':'clothing-buy purchase'} onClick={()=>{onSelect(category,index);setPreview(null);}} disabled={balance<price&&!owned}>{owned?'Надеть':'🛒 Купить '+rubles(price)}</button>:

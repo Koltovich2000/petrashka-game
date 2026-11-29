@@ -1,3 +1,4 @@
+import {channelVolume} from './audioSettings';
 let context:AudioContext|undefined;
 let muted=false;
 let appActive=true;
@@ -68,7 +69,7 @@ export function sound(kind:string){
  gain.gain.setValueAtTime(0,start);
  gain.gain.linearRampToValueAtTime(.09,start+.008);
  gain.gain.exponentialRampToValueAtTime(.001,start+.23);
- osc.connect(gain).connect(c.destination);
+ osc.connect(gain).connect(getEffectsOutput(c));
  osc.start(start);osc.stop(start+.25);
  osc.onended=()=>{osc.disconnect();gain.disconnect();};
 }
@@ -105,7 +106,7 @@ export function playToiletSound(){
    const player=trackSoundSource(audio.createBufferSource());
    player.buffer=buffer;
    player.loop=true;
-   player.connect(audio.destination);
+   player.connect(getEffectsOutput(audio));
    source=player;
    player.start();
   }).catch(()=>{});
@@ -142,4 +143,20 @@ export function playRangeShot(output:AudioNode){
   const volume=audio.createGain();volume.gain.value=.65;
   source.connect(volume).connect(output);source.onended=()=>{source.disconnect();volume.disconnect();};source.start();
  }).catch(()=>{});
+}
+
+const effectOutputs=new WeakMap<AudioContext,GainNode>();
+export function getEffectsOutput(audio:AudioContext){
+ let output=effectOutputs.get(audio);
+ if(!output){
+  output=audio.createGain();
+  output.gain.value=channelVolume('effects');
+  output.connect(audio.destination);
+  effectOutputs.set(audio,output);
+  const bus=output;
+  if(typeof window!=='undefined')window.addEventListener('petrashka-volume-change',()=>{
+   if(audio.state!=='closed')bus.gain.setTargetAtTime(channelVolume('effects'),audio.currentTime,.025);
+  });
+ }
+ return output;
 }

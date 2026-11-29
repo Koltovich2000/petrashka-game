@@ -5,7 +5,7 @@ import type {HairWetness} from './hair';
 
 export function SleepScene({outfit,wetness}:{outfit:Outfit;wetness:HairWetness}){
  const duvet=useId();
- return <svg className="sleep-scene-art" viewBox="0 0 640 585" preserveAspectRatio="none" role="img" aria-label="Петрашка спит под одеялом">
+ return <svg className="sleep-scene-art" viewBox="0 169 180 211" preserveAspectRatio="none" role="img" aria-label="Петрашка спит под одеялом">
   <defs>
    <clipPath id={duvet}><path d="M0 330L19 314L85 287L163 288Q176 290 178 301V333L171 350L140 379H0Z"/></clipPath>
   </defs>

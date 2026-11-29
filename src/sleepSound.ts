@@ -1,3 +1,4 @@
+import {getEffectsOutput} from './sound';
 import {getSoundContext,isSoundMuted,soundEpoch,trackSoundSource} from './sound';
 
 const recordings=new Map<string,Promise<AudioBuffer>>();
@@ -57,7 +58,7 @@ export function playSleepLoop(){
    source.loop=true;
    volume=audio.createGain();
    volume.gain.value=snoreGain;
-   source.connect(volume).connect(audio.destination);
+   source.connect(volume).connect(getEffectsOutput(audio));
    source.start();
   }).catch(()=>{});
  }
@@ -79,7 +80,7 @@ export function playSleepLoop(){
    phrase.buffer=buffer;
    phraseVolume=audio.createGain();
    phraseVolume.gain.value=.2;
-   phrase.connect(phraseVolume).connect(audio.destination);
+   phrase.connect(phraseVolume).connect(getEffectsOutput(audio));
    phrase.onended=stopPhrase;
    phrase.start(speechAt);
    volume.gain.setValueAtTime(snoreGain,now);

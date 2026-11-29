@@ -196,3 +196,12 @@
  .range-burst-flash{opacity:.33}
  .range-wind{opacity:.42}
 }
+
+.range-stage[data-water-selected]{touch-action:none;cursor:crosshair}
+.range-water-drops,.range-water-gun{position:absolute;pointer-events:none;z-index:3}
+.range-water-drops{inset:0;width:100%;height:100%}
+.range-water-gun{left:0;top:0;width:0;height:0}
+.range-water-gun svg{position:absolute;left:-67px;top:-22px;width:70px;max-width:none;height:auto;filter:drop-shadow(2px 3px 1px #120d25a0)}
+.modern .range-selector .range-water-selector{display:flex;align-items:center;justify-content:center;gap:6px;font-size:clamp(12px,4cqw,17px);line-height:1.12;white-space:normal}
+.range-water-selector svg{width:33px;flex:none}
+.range-water-selector small{display:block;font-size:.7em;color:#d9d9ed}

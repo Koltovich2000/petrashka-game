@@ -1,3 +1,4 @@
+import {SurfacePaintArt} from './WaterPaintArt';
 import {useId,type ReactNode} from 'react';
 import { catalog, type Outfit } from './wardrobe';
 import {DumbbellArt} from './DumbbellArt';
@@ -7,7 +8,7 @@ import type {HairWetness} from './hair';
 import {AvatarHeadArt} from './AvatarHeadArt';
 export type AvatarLayer='head'|'torso'|'right-arm'|'left-arm'|'right-leg'|'left-leg'|'right-forearm'|'left-forearm'|'right-shin'|'left-shin';
 export type AvatarJoints=Partial<Record<AvatarLayer|'waist',number>>;
-export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewBox='0 0 100 104',hygiene=100,wetness=0,decals,joints,rangeFaces=false,yogaPose}:{outfit:Outfit;rangeFaces?:boolean;pose?:string;state?:string;hit?:string;viewBox?:string;hygiene?:number;wetness?:HairWetness;joints?:AvatarJoints;decals?:Partial<Record<AvatarLayer,ReactNode>>;yogaPose?:YogaPose}){
+export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewBox='0 0 100 104',hygiene=100,wetness=0,decals,joints,rangeFaces=false,yogaPose,showWaterPaint=true}:{outfit:Outfit;rangeFaces?:boolean;showWaterPaint?:boolean;pose?:string;state?:string;hit?:string;viewBox?:string;hygiene?:number;wetness?:HairWetness;joints?:AvatarJoints;decals?:Partial<Record<AvatarLayer,ReactNode>>;yogaPose?:YogaPose}){
  const holdingWeights=pose==='dumbbells'||pose==='dumbbell-stand',eating=pose==='eating';
  const top=catalog.top[o.top].color,pants=catalog.pants[o.pants].color,shoe=catalog.shoes[o.shoes].color,hat=catalog.hat[o.hat]?.color,acc=catalog.accessory[o.accessory]?.color;
  const articulated=joints?.waist!==undefined;
@@ -16,6 +17,7 @@ export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewB
  const expression=state==='scared'||state==='angry'?2:state==='pain'?3:state==='faint'||state==='detached'||state==='sleep'?1:pose==='dragging'||pose==='falling'||pose==='reacting'?2:['hungry','sick','sad','tired','dirty'].includes(state)?3:0;
  const rangeFace=state==='angry'?2:state==='pain'||state==='detached'?1:0;
  const cape=o.accessory===9&&<path className="avatar-cape" d={yogaPose?'M30 49 24 77H76L70 49Z':'M30 49 20 93 80 93 70 49Z'} fill={acc}/>;
+ const stain=(layer:AvatarLayer)=>showWaterPaint&&<SurfacePaintArt layer={layer}/>;
  const torso=<g data-avatar-layer="torso"><path d={yogaPose==='child'?'M33 54Q36 46 46 46H58Q65 46 68 53L69 66Q67 73 64 76H34Q30 70 31 61Z':'M32 49 42 46H58L68 49V75H32Z'} fill={top}/><path d="M36 53V72M64 53V72" stroke="#ffffff30"/>
  {o.top===0&&<g stroke="none" fill="#f5d66c"><path d="M41 56H59V58H41Z"/><path d="M40 63H44V69H40ZM48 61H52V69H48ZM56 63H60V69H56Z"/></g>}
  {o.top===1&&<><path d="M42 49 50 55 58 49M40 66H60V71H40Z" fill="none"/><path d="M44 53V61M56 53V61" stroke="#e8d1ff"/></>}
@@ -23,9 +25,9 @@ export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewB
  {o.top===5&&<path d="M33 56H67M33 63H67M33 70H67" stroke="#334e86" strokeWidth="3"/>}
  {o.top===6&&<path d="m39 60 5-5 6 5 6-5 5 5-5 5-6-5-6 5Z" fill="#ab6b48" stroke="none"/>}
  {!yogaPose&&o.pants===9&&<path d="M56 75V82H64V75" fill="none" stroke="#bcb5ce" strokeWidth="1"/>}
- {decals?.torso}</g>;
+ {stain('torso')}{decals?.torso}</g>;
  // The square viewport clips the selected sprite without exposing the next atlas frame.
- const head=<g className="avatar-head" data-avatar-layer="head" style={joint('head',50,47)}><AvatarHeadArt x="21" y="-3" width="58" height="58" range={rangeFaces} expression={rangeFaces?rangeFace:expression} wetness={wetness}/>
+ const head=<g className="avatar-head" data-avatar-layer="head" style={joint('head',50,47)}><AvatarHeadArt x="21" y="-3" width="58" height="58" range={rangeFaces} expression={rangeFaces?rangeFace:expression} wetness={wetness} showWaterPaint={showWaterPaint} data-head-sprite={rangeFaces?rangeFace:undefined}/>
  {(state==='faint'||state==='detached')&&<path d="m35 31 8 8m0-8-8 8m22-8 8 8m0-8-8 8" stroke="#32243e" strokeWidth="3"/>}
  {!rangeFaces&&state==='pain'&&<g stroke="#502a34" strokeWidth="1.4"><path d="m35 33 7 3-7 2m30-5-7 3 7 2" fill="none"/></g>}
  {!rangeFaces&&state==='angry'&&<g><path d="M34 26 44 30M56 30 66 26" fill="none" stroke="#39202b" strokeWidth="2.4"/><path d="M43 40H58V47H43Z" fill="#f3b080" stroke="none"/><path d="M44 44Q50 40 57 44" fill="none" stroke="#713b37" strokeWidth="1.5"/></g>}
@@ -42,7 +44,7 @@ export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewB
  {o.accessory===0&&<><path d="M30 30H45V40H30ZM55 30H70V40H55ZM45 34H55" fill="none" stroke={acc}/></>}
  {o.accessory===1&&<path d="M29 30H45V40H32ZM55 30H71L68 40H55ZM45 33H55" fill={acc}/>}
  {o.accessory===4&&<><path d="M22 35V16H28V10H72V16H78V35" fill="none" stroke={acc} strokeWidth="4"/><path d="M21 27H28V42H21ZM72 27H79V42H72Z" fill={acc}/></>}
- {decals?.head}
+ {stain('head')}{decals?.head}
  </g>;
  const torsoAccessories=<g className="avatar-torso-accessories">
  {o.accessory===2&&<path d="M39 47H61V54H54V67H47V54H39Z" fill={acc}/>}
@@ -66,20 +68,20 @@ export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewB
   return <g className={`leg leg-${side}`} data-avatar-layer={part} style={joint(part,right?43:57,73)}>
    {articulated?<>
     <circle cx={kneeX} cy="84" r="6.8" fill={pants}/>
-    <g clipPath={`url(#${kneeClip}-thigh)`}>{art}{decals?.[part]}</g>
+    <g clipPath={`url(#${kneeClip}-thigh)`}>{art}{stain(part)}{decals?.[part]}</g>
     <g data-avatar-layer={shin} style={joint(shin,kneeX,84)}>
      <g clipPath={`url(#${kneeClip}-shin)`}>{art}</g>
-     {decals?.[shin]}
+     {stain(shin)}{decals?.[shin]}
     </g>
-   </>:<>{art}{decals?.[part]}</>}
+   </>:<>{art}{stain(part)}{stain(shin)}{decals?.[part]}</>}
   </g>;
  }
  const upper=<>
  {torso}
- <g className="arm arm-right" data-avatar-layer="right-arm" style={joint('right-arm',34,52)}><path d="M30 50H38V62H29Z" fill={top}/>{joints||holdingWeights?<> <path d="M29 62H37V71H29Z" fill="#f2ac7c" strokeWidth="1.8"/><path d="M30 65V70" stroke="#ffd1a0"/>{decals?.['right-arm']}
- <g data-avatar-layer="right-forearm" style={joint('right-forearm',33,70)}>{holdingWeights&&<DumbbellArt x={31} y={79} width={24}/>}<path d="M29 70H37V79H33V82H27V76H29Z" fill="#f2ac7c"/><path d="M30 70V76" stroke="#ffd1a0"/>{decals?.['right-forearm']}</g> </>:<> <path d="M29 62H37V79H33V82H27V76H29Z" fill="#f2ac7c"/><path d="M30 66V76" stroke="#ffd1a0" strokeWidth="2"/>{decals?.['right-arm']} </>}</g>
- <g className="arm arm-left" data-avatar-layer="left-arm" style={joint('left-arm',66,52)}><path d="M62 50H70L71 62H62Z" fill={top}/>{joints||holdingWeights?<> <path d="M63 62H71V71H63Z" fill="#f2ac7c" strokeWidth="1.8"/><path d="M66 65V70" stroke="#ffd1a0"/>{decals?.['left-arm']}
- <g data-avatar-layer="left-forearm" style={joint('left-forearm',67,70)}>{holdingWeights&&<DumbbellArt x={69} y={79} width={24}/>}<path d="M63 70H71V76H73V82H67V79H63Z" fill="#f2ac7c"/><path d="M66 70V76" stroke="#ffd1a0"/>{decals?.['left-forearm']}</g> </>:<> <path d="M63 62H71V76H73V82H67V79H63Z" fill="#f2ac7c"/><path d="M66 66V76" stroke="#ffd1a0" strokeWidth="2"/>{decals?.['left-arm']} </>}</g>
+ <g className="arm arm-right" data-avatar-layer="right-arm" style={joint('right-arm',34,52)}><path d="M30 50H38V62H29Z" fill={top}/>{joints||holdingWeights?<> <path d="M29 62H37V71H29Z" fill="#f2ac7c" strokeWidth="1.8"/><path d="M30 65V70" stroke="#ffd1a0"/>{stain('right-arm')}{decals?.['right-arm']}
+ <g data-avatar-layer="right-forearm" style={joint('right-forearm',33,70)}>{holdingWeights&&<DumbbellArt x={31} y={79} width={24}/>}<path d="M29 70H37V79H33V82H27V76H29Z" fill="#f2ac7c"/><path d="M30 70V76" stroke="#ffd1a0"/>{stain('right-forearm')}{decals?.['right-forearm']}</g> </>:<> <path d="M29 62H37V79H33V82H27V76H29Z" fill="#f2ac7c"/><path d="M30 66V76" stroke="#ffd1a0" strokeWidth="2"/>{stain('right-arm')}{stain('right-forearm')}{decals?.['right-arm']} </>}</g>
+ <g className="arm arm-left" data-avatar-layer="left-arm" style={joint('left-arm',66,52)}><path d="M62 50H70L71 62H62Z" fill={top}/>{joints||holdingWeights?<> <path d="M63 62H71V71H63Z" fill="#f2ac7c" strokeWidth="1.8"/><path d="M66 65V70" stroke="#ffd1a0"/>{stain('left-arm')}{decals?.['left-arm']}
+ <g data-avatar-layer="left-forearm" style={joint('left-forearm',67,70)}>{holdingWeights&&<DumbbellArt x={69} y={79} width={24}/>}<path d="M63 70H71V76H73V82H67V79H63Z" fill="#f2ac7c"/><path d="M66 70V76" stroke="#ffd1a0"/>{stain('left-forearm')}{decals?.['left-forearm']}</g> </>:<> <path d="M63 62H71V76H73V82H67V79H63Z" fill="#f2ac7c"/><path d="M66 66V76" stroke="#ffd1a0" strokeWidth="2"/>{stain('left-arm')}{stain('left-forearm')}{decals?.['left-arm']} </>}</g>
  {head}
  {eating&&<path className="eating-mouth" d="M46 43Q51 41 56 43Q55 49 51 49Q47 48 46 43Z" fill="#56272a" stroke="#713827" strokeWidth="1"/>}
  {eating&&<g className="eating-arm">

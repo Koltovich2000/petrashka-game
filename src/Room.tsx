@@ -1,3 +1,5 @@
+import {useHeldVoice,prepareHeldVoices} from './useHeldVoice';
+import {gameNow} from './gameClock';
 import {useSpeaker} from './useSpeaker';
 import {ToiletRearAvatar,ToiletScene,type ToiletPhase} from './ToiletScene';
 import {ComputerScene} from './ComputerScene';
@@ -71,6 +73,7 @@ export function Room(p:Props){
  const {location}=p;
  const speaker=useSpeaker(Boolean(p.game.furniture.hallSpeaker)&&p.game.health>0);
  const stage=useRef<HTMLElement>(null);const actor=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
+ useHeldVoice(motion.phase==='dragging',p.active);
  const dogBallPartner=useRef<DogBallPartner>(null);
  const floorMesses=useRef<HTMLDivElement>(null);
  const [roomSize,setRoomSize]=useState({width:0,height:0});
@@ -123,6 +126,7 @@ export function Room(p:Props){
   const zone=(e.target as HTMLElement).closest<HTMLElement>('[data-body]')?.dataset.body as Hit|undefined;
   const part=zone??characterPart(e);
   if(!part)return;
+  unlockSound();prepareHeldVoices();
   prepareHitSound();
   e.currentTarget.setPointerCapture(e.pointerId);
   pointer.current={part,id:e.pointerId,startX:e.clientX,startY:e.clientY,offsetX:m.current.x-e.clientX,offsetY:m.current.y-e.clientY,
@@ -239,7 +243,7 @@ export function Room(p:Props){
   const {id,started}=dumbbellAction;
   let timer:number|undefined;
   function sync(){
-   const elapsed=Math.max(0,Date.now()-started);
+   const elapsed=Math.max(0,gameNow()-started);
    setDumbbellClock({id,elapsed});
    const next=[dumbbellApproachMs,dumbbellGripAt,dumbbellReadyAt].find(boundary=>boundary>elapsed);
    if(next!==undefined)timer=window.setTimeout(sync,next-elapsed);
@@ -247,14 +251,14 @@ export function Room(p:Props){
   sync();
   return()=>window.clearTimeout(timer);
  },[dumbbellAction,p.active]);
- const bathSoaking=Boolean(bathAction&&location==='bathroom'&&(bathArrived===bathAction.id||Date.now()-bathAction.started>=BATH_READY_AT));
+ const bathSoaking=Boolean(bathAction&&location==='bathroom'&&(bathArrived===bathAction.id||gameNow()-bathAction.started>=BATH_READY_AT));
  const bathWalking=Boolean(bathAction&&location==='bathroom'&&!bathSoaking);
  const doorWalking=motion.phase==='door';
  useEffect(()=>{
   if(!bathAction||!p.active||location!=='bathroom')return;
   const foam=new Image();
   foam.src='/assets/bath-foam-room.webp';
-  const timer=window.setTimeout(()=>setBathArrived(bathAction.id),Math.max(0,bathAction.started+BATH_READY_AT-Date.now()));
+  const timer=window.setTimeout(()=>setBathArrived(bathAction.id),Math.max(0,bathAction.started+BATH_READY_AT-gameNow()));
   return()=>window.clearTimeout(timer);
  },[bathAction,p.active,location]);
  const asleep=p.sleeping&&!sleepWalking;

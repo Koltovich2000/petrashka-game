@@ -1,3 +1,4 @@
+import {getEffectsOutput} from './sound';
 export const speakerTracks=Array.from({length:10},(_,index)=>`/assets/music/speaker-${String(index+1).padStart(2,'0')}.m4a`);
 const fadeSeconds=1.5;
 const musicVolume=.38;
@@ -28,7 +29,7 @@ export class SpeakerPlayer {
    const audio=new Audio();
    audio.preload='none';audio.setAttribute('playsinline','');
    const source=context.createMediaElementSource(audio),gain=context.createGain();
-   gain.gain.value=0;source.connect(gain).connect(context.destination);
+   gain.gain.value=0;source.connect(gain).connect(getEffectsOutput(context));
    audio.ontimeupdate=()=>{if(index===this.current)this.update();};
    audio.onended=()=>{if(index===this.current)this.ended();};
    audio.onerror=()=>{

@@ -1,3 +1,4 @@
+import {addHairPaint} from './waterPaint';
 import {activityReason,buyFurniture,furnitureCatalog,activities,isLocation,moveFurniture,returnBall,scrubBath,startActivity,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {FOOD,TUTORIAL,type FoodId} from './balance';
 import {applyClothing} from './economy';
@@ -20,6 +21,11 @@ export type GameCommand=
  |{kind:'adopt';dogName:string}
  |{kind:'introNext';scene:number}
  |{kind:'tourNext';section:TourSection}
+ |{kind:'rangeHairPaint';cells:number[]}
+ |{kind:'rename';name:string}
+ |{kind:'renameAdStart'}
+ |{kind:'renameAdCancel';attempt:string}
+ |{kind:'readMessage';id:string}
  |{kind:'vote';pollId:string;choice:number}
  |{kind:'dailyClaim';day:number;id:TaskId}
  |{kind:'care';action:Action;food?:FoodId}
@@ -65,6 +71,11 @@ export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[]
 export function runGameCommand(game:Game,command:GameCommand,now:number,location:Location,admin=false,wallTime=now,pauses:readonly PausePeriod[]=[]):Game{
  const current=recordFloorMess(settleGame(game,now,pauses,wallTime),location);
  if(command.kind==='dailyClaim')return claimDailyReward(current,command.day,command.id);
+ if(command.kind==='rangeHairPaint'){
+  if(!current.introCompleted||current.hospital)return current;
+  const hairPaint=addHairPaint(current.hairPaint,command.cells,wallTime);
+  return hairPaint===current.hairPaint?current:{...current,hairPaint};
+ }
  const next=recordDailyStats(recordFloorMess(applyCommand(current,command,location,admin),location),wallTime);
  if(current.tutorial<TUTORIAL.done||current.hospital)return next;
  if(command.kind==='care'&&next.cares>current.cares){

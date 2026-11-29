@@ -1,3 +1,4 @@
+import {HairPaintArt} from './WaterPaintArt';
 import {useEffect,useId} from 'react';
 import {playToiletSound,prepareToiletPeeSound} from './sound';
 import {catalog,type Outfit} from './wardrobe';
@@ -60,5 +61,6 @@ export function ToiletRearAvatar({outfit,wetness}:{outfit:Outfit;wetness:HairWet
    <path d="M43 47Q50 53 57 47" fill="none" strokeWidth="1.7"/>
   </g>
   <image href={rearHead} x="20" y="-2" width="60" height="55" style={{filter:wetness?`brightness(${1-wetness*.07})`:undefined}}/>
+  <HairPaintArt x={20} y={-2} width={60} height={55}><image href={rearHead} x="20" y="-2" width="60" height="55"/></HairPaintArt>
  </svg>;
 }
