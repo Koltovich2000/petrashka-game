@@ -10,7 +10,7 @@ import {DogArt} from './Dog';
 
 interface Props {
  game: Game;
- onBuy: (id: FurnitureId) => void;
+ onBuy: (id: FurnitureId) => Promise<boolean>;
  onAdoptDog: (name: string) => Promise<boolean>;
  onSurrenderDog: () => Promise<boolean>;
  onReclaimDog: () => Promise<boolean>;
@@ -18,6 +18,21 @@ interface Props {
 }
 
 export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDogFood}:Props) {
+ const [buying,setBuying]=useState<FurnitureId|null>(null);
+ const [purchaseMessage,setPurchaseMessage]=useState('');
+ async function purchase(id:FurnitureId){
+  if(buying)return;
+  const item=furnitureCatalog.find(item=>item.id===id);
+  if(!item)return;
+  setBuying(id);setPurchaseMessage('');
+  try{
+   const bought=await onBuy(id);
+   setPurchaseMessage(bought
+    ?`Куплено: ${item.name}. Комната: ${locationLabels[item.location]}.`
+    :'Не удалось купить предмет. Проверь соединение и попробуй ещё раз.');
+  }catch{setPurchaseMessage('Не удалось купить предмет. Попробуй ещё раз.');}
+  finally{setBuying(null);}
+ }
  const [dogName,setDogName]=useState('');
  const [dogPending,setDogPending]=useState(false);
  const [confirmSurrender,setConfirmSurrender]=useState(false);
@@ -71,6 +86,7 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
    </article>}
   </div>
   <h2>Обустроить квартиру</h2>
+  {purchaseMessage&&<p role="status">{purchaseMessage}</p>}
   <p className="muted">Покупки сразу появляются в нужной комнате. Нажми «Обустроить» в комнате, чтобы передвинуть предмет.</p>
   {locationIds.map(location=><section className="shop-room" key={location}>
    <h3>{locationLabels[location]}</h3>
@@ -90,7 +106,7 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
      <h4>{item.name}</h4>
      {item.id==='hallSpeaker'&&<p>Случайный плейлист с плавными переходами. Нажми колонку в зале, чтобы включить или выключить музыку.</p>}
      {activity&&<p>{activity.minutes} мин. · ⚡ −{activity.energy} · 🍔 −{activity.food} · 🫧 −{activity.hygiene} · ☺ +{activity.mood}{activity.fitness>0&&` · Физподготовка +${activity.fitness} XP`}</p>}
-     <button type="button" disabled={!canShop||owned||needsPet||locked||poor} onClick={()=>onBuy(item.id)}>{label}</button>
+     <button type="button" disabled={!canShop||buying!==null||owned||needsPet||locked||poor} onClick={()=>void purchase(item.id)}>{buying===item.id?'Покупаем…':label}</button>
     </article>;
    })}</div>
   </section>)}

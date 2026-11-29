@@ -1,3 +1,7 @@
+import bedroomBackground from '/assets/bedroom-navy.webp?url';
+import hallwayBackground from './assets/bare-hallway.webp';
+import hallBackground from './assets/bare-hall.webp';
+import bathroomBackground from './assets/bare-bathroom.webp';
 import {useHeldVoice,prepareHeldVoices} from './useHeldVoice';
 import {gameNow} from './gameClock';
 import {useSpeaker} from './useSpeaker';
@@ -71,6 +75,15 @@ interface Props {
 }
 export function Room(p:Props){
  const {location}=p;
+ useEffect(()=>{
+  const backgrounds=[bedroomBackground,hallwayBackground,hallBackground,bathroomBackground].map(src=>{
+   const image=new Image();
+   image.src=src;
+   void image.decode().catch(()=>{});
+   return image;
+  });
+  return ()=>{backgrounds.length=0;};
+ },[]);
  const speaker=useSpeaker(Boolean(p.game.furniture.hallSpeaker)&&p.game.health>0);
  const stage=useRef<HTMLElement>(null);const actor=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
  useHeldVoice(motion.phase==='dragging',p.active);
@@ -351,9 +364,9 @@ export function Room(p:Props){
  const phaseText={idle:actionKind?activities[actionKind].name+'…':p.speech,dragging:'А-а-а! Осторожнее! 😳',falling:'Ой, падаю!',landed:'Упс… Я в порядке!', 'getting-up':'Сейчас, сейчас… встаю!',walking:'Топ-топ… обратно в центр',reacting:reactions[hit].text,door:'Идёт в комнату'}[motion.phase];
  function select(id:Location,force=false){if(!force&&(p.game.roomAction||m.current.phase==='door'||sleepWalking))return;reset();p.onLocationChange(id);}
  return <><section ref={stage} className={'room photo-room '+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(actionKind==='computer'&&!approaching?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={roomLighting(p.wallTime)} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
- <RoomObjects speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={p.onActivity} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onMove={p.onMove} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
+ <RoomObjects key={location} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={p.onActivity} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onMove={p.onMove} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
  {speaker.error&&location==='hall'&&<p className="speaker-error" role="status">{speaker.error}</p>}
- <div className="location-photo pixel-location" role="img" aria-label={locationLabels[location]}/>
+ <div key={location} className="location-photo pixel-location" role="img" aria-label={locationLabels[location]}/>
  {location==='room'&&<RoomWindow/>}
  {location==='hall'&&<HallWindow/>}
  <div className="room-light" aria-hidden="true"/>

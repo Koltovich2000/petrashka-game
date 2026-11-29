@@ -135,7 +135,7 @@ function applyCommand(game:Game,command:GameCommand,location:Location,admin:bool
   const {category,index}=command;
   return categoryKeys.includes(category)&&Number.isInteger(index)?applyClothing(game,category,index):game;
  }
- case 'move':return furnitureCatalog.some(item=>item.id===command.id)?moveFurniture(game,command.id,command.x,command.y):game;
+ case 'move':return furnitureCatalog.some(item=>item.id===command.id)?moveFurniture(game,command.id,command.x,command.y,location):game;
  case 'buyFurniture':return buyFurniture(game,command.id);
  case 'admin':{
   if(!admin||!command.values||typeof command.values!=='object')return game;

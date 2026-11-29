@@ -133,7 +133,9 @@ export function placement(id:FurnitureId,x:number,y:number){
  const [minX,maxX,minY,maxY]=decorCatalog.find(item=>item.id===id)?.bounds??furnitureBounds[id as keyof typeof furnitureBounds];
  return {x:Math.max(minX,Math.min(maxX,x)),y:Math.max(minY,Math.min(maxY,y))};
 }
-export function moveFurniture(g:Game,id:FurnitureId,x:number,y:number):Game{
+export function moveFurniture(g:Game,id:FurnitureId,x:number,y:number,location?:Location):Game{
+ const item=furnitureCatalog.find(item=>item.id===id);
+ if(!item||(location!==undefined&&item.location!==location))return g;
  if(!g.furniture[id]||g.health===0||g.roomAction||g.restUntil!==null||g.sleepUntil!==null||!Number.isFinite(x)||!Number.isFinite(y))return g;
  return {...g,furniture:{...g.furniture,[id]:placement(id,x,y)}};
 }

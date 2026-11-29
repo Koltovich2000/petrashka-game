@@ -297,7 +297,7 @@ function App({profile}: {profile?:TelegramProfile}){
    return Boolean((await send({kind:'adopt',dogName}))?.state.dog);
   }} onSurrenderDog={async()=>(await send({kind:'surrenderDog'}))?.state.dogCare?.sheltered===true}
    onReclaimDog={async()=>Boolean((await send({kind:'reclaimDog'}))?.state.dog)}
-   onBuyDogFood={()=>void send({kind:'buyDogFood'})} onBuy={id=>void send({kind:'buyFurniture',id})}/>}
+   onBuyDogFood={()=>void send({kind:'buyDogFood'})} onBuy={async id=>Boolean((await send({kind:'buyFurniture',id}))?.state.furniture[id])}/>}
   {tab.id==='range'&&screen==='range'&&<RangeScreen outfit={closet.outfit} wetness={wetness} onHairPaint={waterPaint.paintHair} onSurfacePaint={waterPaint.paintSurface} onSprayEnd={waterPaint.flush} sprayBlocked={Boolean(world?.paused||world?.message||adminOpen||renameOpen||help)}/>}
   {tab.id==='gifts'&&(screen==='gifts'||visited.has('gifts'))&&<GiftsScreen active={screen==='gifts'}/>}
  </Suspense></main>)}</div>

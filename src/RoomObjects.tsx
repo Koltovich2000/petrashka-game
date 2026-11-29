@@ -51,6 +51,7 @@ export function RoomObjects({speakerPlaying,onSpeaker,game,location,onActivity,o
     if(next&&(next.x!==saved.x||next.y!==saved.y))onMove(next.id,next.x,next.y);
     clearDrag();
    }}
+   onPointerCancel={clearDrag}
    onLostPointerCapture={clearDrag}>
    {art}
   </button>;
