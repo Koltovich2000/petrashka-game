@@ -78,11 +78,15 @@ function App({profile}: {profile?:TelegramProfile}){
  const [notebook,setNotebook]=useState(false);
  const [adminOpen,setAdminOpen]=useState(false);
  const [pollOpen,setPollOpen]=useState(false);
+ const [help,setHelp]=useState(false);
  const [surrenderNoticeLastFedAt,setSurrenderNoticeLastFedAt]=useState<number|null>(null);
  const {game,current:ref,ready,error,commit,send,key,world,renameAds,hospitalPaymentPending,hospitalAds,notifications,needsCharacterName,nameError,clearNameError}=useGameState(profile,locationRef);
+ const roomAction=game.roomAction;
+ const computerSession=roomAction?.kind==='computer'&&roomAction.ends===null?roomAction:null;
+ const arcadeSession=computerSession?.id===arcadeSessionId&&!help&&!notebook&&!adminOpen&&!renameOpen?computerSession:null;
  const waterPaint=useWaterPaint(game.hairPaint,send);
- const speaker=useSpeaker(ready&&Boolean(game.furniture.hallSpeaker)&&game.health>0);
- useBackgroundMusic(ready&&game.sleepUntil===null,speaker.playing);
+ const speaker=useSpeaker(ready&&Boolean(game.furniture.hallSpeaker)&&game.health>0&&!arcadeSession);
+ useBackgroundMusic(ready&&game.sleepUntil===null&&!arcadeSession,speaker.playing);
  const shell=useRef<HTMLDivElement>(null);
  const [tourDialog,setTourDialog]=useState<TourSection|null>(null);
  const [tourBusy,setTourBusy]=useState(false);
@@ -120,10 +124,7 @@ function App({profile}: {profile?:TelegramProfile}){
   setActivityNotice({x:Math.min(window.innerWidth-margin,Math.max(margin,x)),y:Math.max(8,y),text,id:++noticeId.current});
  }
  const [eatenFood,setEatenFood]=useState<FoodId|null>(null);
- const [gain,setGain]=useState(''); const [effect,setEffect]=useState(''); const [toast,setToast]=useState(''); const [help,setHelp]=useState(false); const effectTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
- const roomAction=game.roomAction;
- const computerSession=roomAction?.kind==='computer'&&roomAction.ends===null?roomAction:null;
- const arcadeSession=computerSession?.id===arcadeSessionId&&!help&&!notebook&&!adminOpen&&!renameOpen?computerSession:null;
+ const [gain,setGain]=useState(''); const [effect,setEffect]=useState(''); const [toast,setToast]=useState(''); const effectTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  useEffect(()=>{
   let telegramInactive=false;
   async function tick(){

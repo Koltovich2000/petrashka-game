@@ -10,6 +10,7 @@ import {drawRoad,roadViewTop,type RoadArt} from './crazyRoadArt';
 import {prepareRoadCrashSound,roadTrafficSound} from './crazyRoadSound';
 import {isSoundMuted} from './sound';
 import {enterTelegramFullscreen,onTelegramLifecycle} from './telegram';
+import {useRoadMusic} from './useRoadMusic';
 import './computer-arcade.css';
 
 export type ComputerAction='computerStart'|'computerFinish'|'computerAbort';
@@ -48,6 +49,7 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
  const [artError,setArtError]=useState(false);
  const [rankingOpen,setRankingOpen]=useState(false);
  const pending=useRef(false);
+ const pauseMusicAfterImpact=useRoadMusic();
  const canStart=art!==null&&energy>=computerRunEnergy&&!session.running&&!waiting&&!blocked;
  useEffect(()=>enterTelegramFullscreen(),[]);
  useEffect(()=>{
@@ -100,7 +102,7 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
  const needsEnergy=energy<computerRunEnergy&&(!run||run.crash)&&!session.running;
  return <main className="computer-arcade" aria-labelledby="arcade-title">
   <RoadStage key={run?.attempt??'preview'} road={run?.road??preview} art={art} look={look}
-   active={Boolean(run)&&!blocked&&!waiting&&!rankingOpen} onDistance={setDistance} onCrash={crash}/>
+   active={Boolean(run)&&!blocked&&!waiting&&!rankingOpen} onDistance={setDistance} onImpact={pauseMusicAfterImpact} onCrash={crash}/>
   <header className="arcade-hud">
    <button type="button" className="arcade-exit" disabled={waiting||blocked}
     onClick={()=>void request(onClose,'Не удалось выйти. Попробуй ещё раз.')} aria-label="Выйти в комнату">✕</button>
@@ -131,8 +133,8 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
  </main>;
 }
 
-function RoadStage({road,art,look,active,onDistance,onCrash}:{
- road:Road;art:RoadArt|null;look:AvatarLook;active:boolean;onDistance:(distance:number)=>void;onCrash:(result:Crash)=>void;
+function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
+ road:Road;art:RoadArt|null;look:AvatarLook;active:boolean;onDistance:(distance:number)=>void;onImpact:()=>void;onCrash:(result:Crash)=>void;
 }){
  const canvas=useRef<HTMLCanvasElement>(null);
  const field=useRef<HTMLButtonElement>(null);
@@ -196,6 +198,7 @@ function RoadStage({road,art,look,active,onDistance,onCrash}:{
    if(road.hit){
     if(!crashSound.current){
      crashSound.current=true;setHit(true);
+     onImpact();
      stopCrashSound.current=roadTrafficSound(road.hit.vehicle.kind,true);
     }
     if(road.hit.age>=.9&&road.clock>=road.hit.passAt){
@@ -219,7 +222,7 @@ function RoadStage({road,art,look,active,onDistance,onCrash}:{
   document.addEventListener('visibilitychange',visibility);
   const unsubscribe=onTelegramLifecycle(()=>{telegramActive=true;visibility();},()=>{telegramActive=false;visibility();});
   return()=>{observer.disconnect();cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',visibility);unsubscribe?.();};
- },[road,art,active,onDistance]);
+ },[road,art,active,onDistance,onImpact]);
  return <button type="button" className="arcade-field" ref={field} disabled={hit||!active} aria-hidden={!active||undefined} aria-label="Шагнуть вперёд"
    onClick={()=>advanceRoad(road)} onKeyDown={event=>{if(event.repeat&&(event.key==='Enter'||event.key===' '))event.preventDefault();}}>
    <canvas ref={canvas} width={roadWidth} height={roadHeight} aria-hidden="true"/>
