@@ -39,10 +39,11 @@ export function ShopFurnitureArt({kind}:{kind:FurnitureId}){
  if(!preview)return <div className="shop-furniture-preview"><FurnitureArt kind={kind} fit/></div>;
  const {url,width,height}=sheets[preview.sheet];
  const [x,y,w,h]=preview.bounds;
- const horizontal=id+'-horizontal',vertical=id+'-vertical';
+ const horizontal=id+'-horizontal',vertical=id+'-vertical',crop=id+'-crop';
  return <div className="shop-furniture-preview">
-  <svg viewBox={preview.bounds.join(' ')} className="shop-furniture-picture" aria-hidden="true">
+  <svg viewBox={preview.bounds.join(' ')} preserveAspectRatio="xMidYMid meet" className="shop-furniture-picture" aria-hidden="true">
    <defs>
+    <clipPath id={crop}><rect x={x} y={y} width={w} height={h}/></clipPath>
     <linearGradient id={horizontal}>
      <stop stopColor="black"/><stop offset=".09" stopColor="white"/>
      <stop offset=".91" stopColor="white"/><stop offset="1" stopColor="black"/>
@@ -56,7 +57,9 @@ export function ShopFurnitureArt({kind}:{kind:FurnitureId}){
      <rect x={x} y={y} width={w} height={h} fill={`url(#${vertical})`} style={{mixBlendMode:'multiply'}}/>
     </mask>
    </defs>
-   <image href={url} width={width} height={height} preserveAspectRatio="none" mask={`url(#${id})`}/>
+   <g clipPath={`url(#${crop})`}>
+    <image href={url} width={width} height={height} mask={`url(#${id})`}/>
+   </g>
   </svg>
  </div>;
 }

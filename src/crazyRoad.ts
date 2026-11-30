@@ -3,6 +3,7 @@ export const crossingY=roadHeight/2;
 export const roadHopTime=.115;
 export const roadSplatWidth=66;
 const sectionSize=5,playerRadius=7;
+type Direction=1|-1;
 
 export const traffic=[
  {id:'chicken',name:'Бегущая курица',width:32,length:39,speed:68},
@@ -11,23 +12,26 @@ export const traffic=[
  {id:'poop',name:'Какашка на колёсах',width:32,length:37,speed:61},
 ] as const;
 export type VehicleKind=typeof traffic[number];
-type SectionTiming={period:number;phase:number;clearFor:number};
-type Lane={kind:VehicleKind;direction:1|-1;speed:number;timing:SectionTiming;passages:number[];color:number};
-export type RoadVehicle={kind:VehicleKind;x:number;y:number;id:string;direction:1|-1};
+type Lane={kind:VehicleKind;direction:Direction;speed:number;period:number;openingAt:number;clearFor:number;passages:number[];color:number};
+export type RoadVehicle={kind:VehicleKind;x:number;y:number;id:string;direction:Direction};
 type Hit={vehicle:RoadVehicle;age:number;x:number;y:number;squashAt:number;passAt:number};
 type Move={from:number;to:number;elapsed:number};
 export type Road={
- seed:number;lanes:Map<number,Lane>;lane:number;x:number;camera:number;time:number;clock:number;
- viewWidth:number;viewHeight:number;move:Move|null;queued:boolean;distance:number;hit:Hit|null;
+ seed:number;lanes:Map<number,Lane>;lane:number;x:number;camera:number;time:number;
+ viewWidth:number;viewHeight:number;move:Move|null;queued:Direction|null;distance:number;hit:Hit|null;
 };
 
-export const roadDifficulty=(distance:number)=>Math.min(1,distance/100);
+export function roadDifficulty(distance:number){
+ if(distance<=8)return distance/100;
+ if(distance<=32)return .08+(distance-8)*(.52/24);
+ return Math.min(1,.60+(distance-32)/100);
+}
 export const laneCenter=(lane:number)=>(lane+.5)*laneWidth;
 export const isRoadRefuge=(lane:number)=>lane%sectionSize===0;
 const roadDistance=(lane:number)=>lane-Math.floor(lane/sectionSize);
 export function newRoad(seed:number):Road{
- return {seed,lanes:new Map(),lane:0,x:laneCenter(0),camera:0,time:0,clock:0,
-  viewWidth:roadWidth,viewHeight:roadHeight,move:null,queued:false,distance:0,hit:null};
+ return {seed,lanes:new Map(),lane:0,x:laneCenter(0),camera:0,time:0,
+  viewWidth:roadWidth,viewHeight:roadHeight,move:null,queued:null,distance:0,hit:null};
 }
 
 function randomLane(seed:number,index:number,salt:number){
@@ -37,47 +41,42 @@ function randomLane(seed:number,index:number,salt:number){
  return ((bits^(bits>>>15))>>>0)/4294967296;
 }
 
-function sectionTiming(seed:number,index:number):SectionTiming{
- const section=Math.floor(index/sectionSize);
- const level=roadDifficulty(roadDistance(section*sectionSize));
- // Four lanes and the step onto the next island fit in this window, even at maximum speed.
- const clearFor=3.5+1.3*level;
- const period=clearFor+3.5+3*level;
- return {period,clearFor,phase:section===0?.2:randomLane(seed,section,197)*period};
-}
-
-export function roadGapOpen(road:Road,index:number){
- const {period,phase,clearFor}=sectionTiming(road.seed,index);
- return (road.clock+phase)%period<clearFor;
-}
-
 export function roadLane(road:Road,index:number):Lane{
  let lane=road.lanes.get(index);
  if(lane)return lane;
  const random=(salt:number)=>randomLane(road.seed,index,salt);
- const level=roadDifficulty(roadDistance(index)),section=Math.floor(index/sectionSize);
+ const section=Math.floor(index/sectionSize);
+ const level=roadDifficulty(roadDistance(section*sectionSize));
  const lineup=traffic.map((kind,slot)=>({kind,order:randomLane(road.seed,section*traffic.length+slot,29)}));
  lineup.sort((a,b)=>a.order-b.order);
- const kind=lineup[Math.max(0,index%sectionSize-1)].kind;
- const speed=kind.speed*(.85+.36*random(83));
- const timing=sectionTiming(road.seed,index);
- // Schedule each vehicle's center far enough from the shared gap to leave its entire hitbox clear.
- const clearance=(kind.length/2+playerRadius)/speed;
- const first=timing.clearFor+clearance;
- const headway=(kind.length+26)/speed;
- const room=timing.period-clearance-first;
- const count=Math.min(1+Math.floor(room/headway),1+Math.floor(3*level+1.45*random(47)));
+ const slot=index%sectionSize-1;
+ const kind=lineup[Math.max(0,slot)].kind;
+ const speed=kind.speed*(.90+.18*random(83)+.72*level);
+ const period=7.5-1.3*level+randomLane(road.seed,section,163)*.7;
+ const sectionStart=section===0?-.38:randomLane(road.seed,section,197)*period;
+ const stagger=.43+.07*randomLane(road.seed,section,227);
+ const openingAt=sectionStart+slot*stagger+(random(101)-.5)*.14;
+ const clearFor=2.95-.40*level;
+
+ // Openings progress across the four lanes. Neighbors overlap long enough to
+ // hop forward or retreat, while cars elsewhere keep moving at their own speed.
+ const clearance=(kind.length/2+playerRadius+2)/speed;
+ const first=clearFor+clearance;
+ const headway=2*clearance+.72-.28*level;
+ const room=period-clearance-first;
+ const count=Math.min(1+Math.floor(room/headway),2+Math.floor(1.75*level+.70*random(47)));
  const slack=room-(count-1)*headway;
- const passages=Array.from({length:count},(_,i)=>first+i*headway+slack*(i+random(173+i))/count);
- lane={kind,direction:random(59)<.5?1:-1,speed,timing,passages,color:Math.floor(random(137)*3)};
+ const passages=Array.from({length:count},(_,i)=>first+i*headway+slack*(i+.2+.6*random(173+i))/count);
+ const direction=(slot+(randomLane(road.seed,section,59)<.5?0:1))%2===0?1:-1;
+ lane={kind,direction,speed,period,openingAt,clearFor,passages,color:Math.floor(random(137)*3)};
  road.lanes.set(index,lane);
  return lane;
 }
 
 export function roadVehicles(road:Road,index:number,top=0,bottom=roadHeight):RoadVehicle[]{
  if(index<1||isRoadRefuge(index))return [];
- const {kind,speed,direction,timing:{period,phase},passages}=roadLane(road,index);
- const localTime=road.clock+phase;
+ const {kind,speed,direction,period,openingAt,passages}=roadLane(road,index);
+ const localTime=road.time-openingAt;
  const start=(top-crossingY)*direction,end=(bottom-crossingY)*direction;
  const pad=kind.length/2+12;
  const earliest=localTime-(Math.max(start,end)+pad)/speed;
@@ -94,53 +93,51 @@ export function roadVehicles(road:Road,index:number,top=0,bottom=roadHeight):Roa
  return vehicles;
 }
 
-export function advanceRoad(road:Road){
+export function hopRoad(road:Road,direction:Direction){
  if(road.hit)return;
- if(road.move){road.queued=true;return;}
- road.move={from:road.lane,to:road.lane+1,elapsed:0};
+ if(road.move){road.queued=direction;return;}
+ const to=road.lane+direction;
+ if(to>=0)road.move={from:road.lane,to,elapsed:0};
 }
 
 function hitAt(road:Road,x:number,y:number){
- const index=Math.floor(x/laneWidth);
- for(let lane=Math.max(1,index-1);lane<=index+1;lane++){
-  if(Math.abs(laneCenter(lane)-x)>=laneWidth/2)continue;
-  for(const vehicle of roadVehicles(road,lane,y,y)){
-   if(Math.abs(vehicle.x-x)<vehicle.kind.width/2+playerRadius&&Math.abs(vehicle.y-y)<vehicle.kind.length/2+playerRadius)return vehicle;
-  }
+ const lane=Math.floor(x/laneWidth);
+ for(const vehicle of roadVehicles(road,lane,y,y)){
+  if(Math.abs(vehicle.x-x)<vehicle.kind.width/2+playerRadius-2&&Math.abs(vehicle.y-y)<vehicle.kind.length/2+playerRadius-2)return vehicle;
+ }
+}
+
+function stepTraffic(road:Road,dt:number){
+ road.time+=dt;
+ if(road.hit){road.hit.age+=dt;return;}
+ const move=road.move;
+ if(move){
+  move.elapsed+=dt;
+  const progress=Math.min(1,move.elapsed/roadHopTime);
+  const eased=progress*progress*(3-2*progress);
+  road.x=laneCenter(move.from+(move.to-move.from)*eased);
+ }
+ const vehicle=hitAt(road,road.x,crossingY);
+ if(vehicle){
+  const {speed}=roadLane(road,Math.floor(vehicle.x/laneWidth));
+  const atCenter=road.time+(crossingY-vehicle.y)*vehicle.direction/speed;
+  const squashAt=Math.max(road.time,atCenter);
+  const passAt=Math.max(squashAt,atCenter+(vehicle.kind.length/2+roadSplatWidth/2)/speed);
+  road.hit={vehicle,age:0,x:road.x,y:crossingY,squashAt,passAt};
+  road.move=null;road.queued=null;
+ }else if(move&&move.elapsed>=roadHopTime){
+  road.lane=move.to;
+  road.distance=Math.max(road.distance,roadDistance(road.lane));
+  road.move=null;
+  const queued=road.queued;road.queued=null;
+  if(queued!==null)hopRoad(road,queued);
  }
 }
 
 export function stepRoad(road:Road,elapsed:number){
- const dt=Math.min(.032,Math.max(0,elapsed));
- road.time+=dt;
- road.clock+=dt*(1+1.55*roadDifficulty(road.distance));
- const hit=road.hit;
- if(hit){
-  hit.age+=dt;
- }else{
-  const move=road.move;
-  if(move){
-   move.elapsed+=dt;
-   const progress=Math.min(1,move.elapsed/roadHopTime);
-   const eased=progress*progress*(3-2*progress);
-   road.x=laneCenter(move.from+(move.to-move.from)*eased);
-  }
-  const vehicle=hitAt(road,road.x,crossingY);
-  if(vehicle){
-   const {speed}=roadLane(road,Math.floor(vehicle.x/laneWidth));
-   const atCenter=road.clock+(crossingY-vehicle.y)*vehicle.direction/speed;
-   const squashAt=Math.max(road.clock,atCenter);
-   const passAt=Math.max(squashAt,atCenter+(vehicle.kind.length/2+roadSplatWidth/2)/speed);
-   road.hit={vehicle,age:0,x:road.x,y:crossingY,squashAt,passAt};
-   road.move=null;road.queued=false;
-  }else if(move&&move.elapsed>=roadHopTime){
-   road.lane=move.to;
-   road.distance=roadDistance(road.lane);
-   road.move=null;
-   const queued=road.queued;road.queued=false;
-   if(queued)advanceRoad(road);
-  }
- }
+ const dt=Math.min(.1,Math.max(0,elapsed));
+ const steps=Math.max(1,Math.ceil(dt*120));
+ for(let i=0;i<steps;i++)stepTraffic(road,dt/steps);
  const cameraTarget=Math.max(0,road.x-road.viewWidth/2);
  road.camera+=(cameraTarget-road.camera)*(1-Math.exp(-dt*9));
  const first=Math.max(0,Math.floor(road.camera/laneWidth)-2);

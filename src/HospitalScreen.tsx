@@ -6,6 +6,7 @@ import {PixelAvatar} from './PixelAvatar';
 import {defaultOutfit} from './wardrobe';
 import {hospitalAdController,type HospitalAds} from './hospitalAds';
 import {closeTelegramApp} from './telegram';
+import {formatDuration} from './duration';
 import './hospital.css';
 
 function HospitalScene(){
@@ -67,13 +68,6 @@ function HospitalIcon({name}:{name:'hospital'|'cross'|'bed'|'coins'|'wallet'|'vi
    <path d="m13 11 8 5-8 5zM7 10h2v3H7zm0 8h2v3H7zm16-8h2v3h-2zm0 8h2v3h-2z" fill="currentColor"/>
   </>}
  </svg>;
-}
-
-function durationLabel(ms:number){
- const minutes=Math.max(0,Math.floor(ms/60_000));
- const days=Math.floor(minutes/1440);
- const hours=Math.floor(minutes/60)%24;
- return [days>0&&days+' д.',hours>0&&hours+' ч.',minutes%60+' мин.'].filter(Boolean).join(' ');
 }
 
 export function HospitalScreen({game,hospital,error,paymentPending,ads,onPayDebt,onStartAd,onCancelAd,onSync}:{
@@ -141,7 +135,7 @@ export function HospitalScreen({game,hospital,error,paymentPending,ads,onPayDebt
     <p>Первый час — {rubles(hospitalRules.rate)} сразу.<br/>Далее по {rubles(hospitalRules.rate)} каждый час.</p>
    </div>
    <dl className="hospital-totals">
-    <div><HospitalIcon name="bed"/><div><dt>В больнице</dt><dd>{durationLabel(game.updated-hospital.startedAt)}</dd></div></div>
+    <div><HospitalIcon name="bed"/><div><dt>В больнице</dt><dd>{formatDuration(game.updated-hospital.startedAt)}</dd></div></div>
     <div><HospitalIcon name="coins"/><div><dt>Долг к оплате</dt><dd className="medical-cost">{rubles(quote.due)}</dd></div></div>
    </dl>
    <dl className="hospital-wallet">

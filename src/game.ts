@@ -12,6 +12,7 @@ import {statKeys,type PlayerStat} from './adminTypes';
 import {parseCharacterName} from './characterName';
 import type {DailyProgress,DailyReward} from './dailyTasks';
 import {isTourSection,tourSections,type TourSection} from './tutorial';
+import {remainingTime} from './duration';
 export type Stat=PlayerStat;
 export type Action='feed'|'pet'|'sleep'|'heal'|'wash'|'play';
 export const LAST_INTRO_SCENE=3;
@@ -121,8 +122,8 @@ export function blocked(g:Game,action:Action):string{
  if(g.restUntil!==null)return 'Петрашка отдыхает';
  if(g.roomAction)return 'Петрашка занят: '+activities[g.roomAction.kind].name.toLowerCase();
  if(g.tutorial<TUTORIAL.done){const expected:Partial<Record<number,Action>>={[TUTORIAL.sandwich]:'feed',[TUTORIAL.noodles]:'feed',[TUTORIAL.bath]:'wash',[TUTORIAL.sleep]:'sleep'};if(expected[g.tutorial]!==action)return 'Сначала выполните задание обучения';}
- const left=Math.ceil((g.cooldowns[action]-g.updated)/1000);
- if(action!=='pet'&&action!=='feed'&&g.tutorial===TUTORIAL.done&&left>0)return `Ещё ${left} сек.`;
+ const readyAt=g.cooldowns[action];
+ if(action!=='pet'&&action!=='feed'&&g.tutorial===TUTORIAL.done&&readyAt>g.updated)return `Ещё ${remainingTime(readyAt,g.updated)}`;
  if(action==='play'&&g.energy<10)return 'Нужно 10 энергии';
  return '';
 }
@@ -131,7 +132,7 @@ export function foodReason(g:Game,id:FoodId):string{
  if(g.tutorial===0)return id==='free'?'':'Возьмите стартовый бутерброд';
  if(g.tutorial===TUTORIAL.noodles)return id==='noodles'?'':`Купите учебную лапшу за ${rubles(TUTORIAL.noodlePrice)}`;
  const item=FOOD.find(f=>f.id===id);if(!item)return 'Еда недоступна';
- if(id==='free'&&g.updated<g.freeFoodAt)return `Помощь через ${Math.ceil((g.freeFoodAt-g.updated)/60000)} мин.`;
+ if(id==='free'&&g.updated<g.freeFoodAt)return `Помощь через ${remainingTime(g.freeFoodAt,g.updated)}`;
  if(g.economy.balance<item.price)return `Не хватает ${rubles(item.price-g.economy.balance)}`;
  return '';
 }

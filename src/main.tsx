@@ -32,7 +32,7 @@ import {rubles,playerLevel} from './economy';
 import {useGameState} from './useGameState';
 import {useBackgroundMusic} from './useBackgroundMusic';
 import {useSpeaker} from './useSpeaker';
-import {ComputerArcade,type ArcadeCommand} from './ComputerArcade';
+import type {ArcadeCommand} from './ComputerArcade';
 import type {RoadRankingLoader} from './RoadRanking';
 import {HospitalScreen} from './HospitalScreen';
 import {defaultCharacterName,parseCharacterName} from './characterName';
@@ -42,6 +42,8 @@ const RangeScreen=lazy(()=>import('./RangeScreen').then(m=>({default:m.RangeScre
 const GiftsScreen=lazy(()=>import('./GiftsScreen').then(m=>({default:m.GiftsScreen})));
 const AdminPanel=lazy(()=>import('./AdminPanel').then(m=>({default:m.AdminPanel})));
 const AdminDashboard=lazy(()=>import('./AdminDashboard').then(m=>({default:m.AdminDashboard})));
+const loadComputerArcade=()=>import('./ComputerArcade');
+const ComputerArcade=lazy(()=>loadComputerArcade().then(m=>({default:m.ComputerArcade})));
 document.documentElement.dataset.effects=lightweightEffects?'light':'full';
 const tabs=[{id:'wardrobe',label:'Гардероб'},{id:'range',label:'Полигон'},{id:'room',label:'Главная'},{id:'shop',label:'Магазин'},{id:'gifts',label:'Подарки'}] as const;
 function App({profile}: {profile?:TelegramProfile}){
@@ -190,6 +192,7 @@ function App({profile}: {profile?:TelegramProfile}){
   const reason=activityReason(ref.current,kind,locationRef.current,dogMessAt);
   if(reason){setToast(reason);return;}
   getSoundContext();
+  if(kind==='computer')void loadComputerArcade().catch(()=>{});
   const update=await send({kind:'activity',activity:kind,dogMessAt});
   if(!update||update.state.roomAction?.kind!==kind||update.state.roomAction?.id===update.before.roomAction?.id)return;
   haptic();
@@ -318,10 +321,10 @@ function App({profile}: {profile?:TelegramProfile}){
   {!arcadeSession&&<PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={game.economy.balance} wetness={wetness} onHelp={()=>setHelp(true)} onRename={!onboarding?()=>{clearNameError();setRenameOpen(true);}:undefined}/>}
   {announcements}
  </div>
- {arcadeSession?<ComputerArcade key={arcadeSession.id} session={arcadeSession} playerId={playerId}
+ {arcadeSession?<Suspense fallback={<p role="status">Загружаем игру…</p>}><ComputerArcade key={arcadeSession.id} session={arcadeSession} playerId={playerId}
   energy={game.energy} look={{outfit:closet.outfit,wetness,hygiene:game.hygiene}} blocked={Boolean(world?.paused||pollOpen||world?.message)}
   playerName={parseCharacterName(game.characterName)??defaultCharacterName} loadRanking={gameToken?loadRoadRanking:undefined}
-  onCommand={arcadeCommand} onClose={cancelCurrentActivity}/>:<>
+  onCommand={arcadeCommand} onClose={cancelCurrentActivity}/></Suspense>:<>
  {renameOpen&&<RenameDialog name={parseCharacterName(game.characterName)??defaultCharacterName} ads={renameAds} error={nameError}
   onClose={()=>setRenameOpen(false)} onChange={clearNameError}
   onRename={async name=>{const result=await send({kind:'rename',name});return Boolean(result&&result.state.characterName===name);}}

@@ -8,7 +8,7 @@ import {Room} from './Room';
 import type {SpeakerControls} from './useSpeaker';
 import {GameIcon} from './GameIcon';
 import {dogHungerLimit,dogSatiety,dogShelterAfter} from './dogSchedule';
-import {remainingTime} from './GameEvents';
+import {formatDuration,remainingTime} from './duration';
 import {TutorialSpotlight} from './TutorialGuide';
 import {PixelIcon} from './PixelIcon';
 import type {Outfit} from './wardrobe';
@@ -22,12 +22,12 @@ export const stats:{key:Stat;label:string;icon:string;color:string}[]=[
  {key:'hygiene',label:'Гигиена',icon:'🫧',color:'#61c9ee'},
 ];
 const formatAmount=new Intl.NumberFormat('ru-RU');
-const interval=`каждые ${BALANCE.tick/60_000} мин`;
+const interval=`каждые ${formatDuration(BALANCE.tick)}`;
 const foodEnergyLoss=`−${formatAmount.format(BALANCE.foodEnergyDecay)} пункта ${interval} без сна.`;
 const moodHygieneLoss=`−${formatAmount.format(BALANCE.moodHygieneDecay)} пункта ${interval} без сна.`;
 function statExplanation(key:Stat,game:Game){
  switch(key){
-  case 'health':return `−${BALANCE.damagePerHour} пункта в час, если сытость или энергия держится на нуле дольше ${BALANCE.exhaustionGrace/3_600_000} ч.`;
+  case 'health':return `−${BALANCE.damagePerHour} пункта в час, если сытость или энергия держится на нуле дольше ${formatDuration(BALANCE.exhaustionGrace)}.`;
   case 'food':return foodEnergyLoss;
   case 'energy':return `${foodEnergyLoss} Во сне +${beds[game.bed].energy} в час.`;
   case 'hygiene':return moodHygieneLoss;

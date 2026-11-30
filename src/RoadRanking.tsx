@@ -4,6 +4,21 @@ type RankEntry={name:string;place:number;distance:number;self:boolean};
 type RankingPage={entries:RankEntry[];own:RankEntry|null;page:number;pages:number};
 export type RoadRankingLoader=(page:number,signal:AbortSignal)=>Promise<RankingPage>;
 
+const scoreFormat=new Intl.NumberFormat('ru-RU');
+
+function RankingRowDetails({entry,playerName}:{entry?:RankEntry|null;playerName:string}){
+ return <>
+  <strong>{entry?.place??'—'}</strong>
+  <span className="arcade-ranking-name">
+   <bdi>{entry?.name??playerName}</bdi>
+   {(entry?.self??true)&&<small>Ты</small>}
+  </span>
+  <strong className="arcade-ranking-points">
+   {entry?<>{scoreFormat.format(entry.distance)} <small>очк.</small></>:'—'}
+  </strong>
+ </>;
+}
+
 export function RoadRanking({playerName,load,onClose}:{playerName:string;load?:RoadRankingLoader;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const title=useId();
@@ -48,7 +63,7 @@ export function RoadRanking({playerName,load,onClose}:{playerName:string;load?:R
   {!pending&&!failed&&result?.entries.length===0&&<p>Завершённых заездов пока нет.</p>}
   {entries.length>0&&<ol className="arcade-ranking-list" aria-label="Места игроков">
    {entries.map(row=><li key={row.place} className="arcade-ranking-row" data-self={row.self||undefined}>
-    <strong>{row.place}</strong><bdi>{row.name}</bdi>{row.self&&<span>Ты</span>}
+    <RankingRowDetails entry={row} playerName={playerName}/>
    </li>)}
   </ol>}
   {pages>1&&<nav className="arcade-ranking-pages" aria-label="Страницы рейтинга">
@@ -57,7 +72,7 @@ export function RoadRanking({playerName,load,onClose}:{playerName:string;load?:R
    <button type="button" aria-label="Следующая страница рейтинга" disabled={pending||currentPage>=pages} onClick={()=>setPage(currentPage+1)}>›</button>
   </nav>}
   {outsidePage&&<div className="arcade-ranking-row arcade-ranking-own" data-self aria-label="Твоё место">
-   <strong>{own?.place??'—'}</strong><bdi>{own?.name??playerName}</bdi><span>Ты</span>
+   <RankingRowDetails entry={own} playerName={playerName}/>
   </div>}
  </dialog>;
 }

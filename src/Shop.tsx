@@ -7,6 +7,7 @@ import type {Game} from './game';
 import {ShopFurnitureArt} from './ShopFurnitureArt';
 import {dogFoodPrice,dogReclaimPrice} from './dogSchedule';
 import {DogArt} from './Dog';
+import {formatDuration} from './duration';
 
 interface Props {
  game: Game;
@@ -80,7 +81,7 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
    </article>
    {game.dog&&<article>
     <h3>Корм для собаки</h3>
-    <p>Одна порция восстанавливает сытость до 100%. Через 48 часов без еды сытость падает до нуля. Ещё через 24 часа собаку заберут в приют.</p>
+    <p>Одна порция восстанавливает сытость до 100%. Через 48ч без еды сытость падает до нуля. Ещё через 24ч собаку заберут в приют.</p>
     <p>Порций дома: {game.dogFood??0}</p>
     <button type="button" disabled={!canShop||game.economy.balance<dogFoodPrice} onClick={onBuyDogFood}>Купить корм · {rubles(dogFoodPrice)}</button>
    </article>}
@@ -105,7 +106,7 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
      <ShopFurnitureArt kind={item.id}/>
      <h4>{item.name}</h4>
      {item.id==='hallSpeaker'&&<p>Случайный плейлист с плавными переходами. Нажми колонку в зале, чтобы включить или выключить музыку.</p>}
-     {activity&&<p>{activity.minutes} мин. · ⚡ −{activity.energy} · 🍔 −{activity.food} · 🫧 −{activity.hygiene} · ☺ +{activity.mood}{activity.fitness>0&&` · Физподготовка +${activity.fitness} XP`}</p>}
+     {activity&&<p>{formatDuration(activity.minutes*60_000)} · ⚡ −{activity.energy} · 🍔 −{activity.food} · 🫧 −{activity.hygiene} · ☺ +{activity.mood}{activity.fitness>0&&` · Физподготовка +${activity.fitness} XP`}</p>}
      <button type="button" disabled={!canShop||buying!==null||owned||needsPet||locked||poor} onClick={()=>void purchase(item.id)}>{buying===item.id?'Покупаем…':label}</button>
     </article>;
    })}</div>

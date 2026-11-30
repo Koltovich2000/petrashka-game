@@ -6,6 +6,9 @@ const ink='#20192e';
 const asphalt=['#2e2b3c','#302c40','#302d3e'];
 const tileSize=176;
 const tilePadding=2;
+const animationFrames=8;
+const frameWidth=40,frameHeight=58;
+const spriteSheets=new WeakMap<HTMLImageElement,HTMLCanvasElement>();
 const wheelHubs={
  sausage:{left:.109,right:.815,axle:.886,light:'#ef624d'},
  bin:{left:.167,right:.773,axle:.878,light:'#f9d063'},
@@ -41,8 +44,7 @@ function drawWheelHub(c:Brush,x:number,y:number,angle:number,light:string){
  block(c,'#978294',x-spokeX-.4,y-spokeY-.45,.8,.9);
 }
 
-function drawVehicle(c:Brush,atlas:HTMLImageElement,vehicle:RoadVehicle){
- const {kind,x,y,direction}=vehicle;
+function paintVehicle(c:Brush,atlas:HTMLImageElement,{kind,x,y,direction}:RoadVehicle,phase:number){
  const {width,length}=kind;
  const slot=traffic.indexOf(kind);
  const sourceX=slot%2*tileSize+tilePadding,sourceY=Math.floor(slot/2)*tileSize+tilePadding;
@@ -51,18 +53,46 @@ function drawVehicle(c:Brush,atlas:HTMLImageElement,vehicle:RoadVehicle){
  c.translate(x,y);
  if(direction>0)c.scale(-1,1);
  if(kind.id==='chicken'){
-  const phase=y/3.5;
   drawChickenLeg(c,-5.6,phase,direction);
   drawChickenLeg(c,4.2,phase+Math.PI,direction);
   c.drawImage(atlas,sourceX,sourceY,sourceSize,sourceSize,-width/2+1.5,-length/2,width-3,length-6.5);
  }else{
   const {left,right,axle,light}=wheelHubs[kind.id];
   c.drawImage(atlas,sourceX,sourceY,sourceSize,sourceSize,-width/2,-length/2,width,length);
-  const angle=y/2.8,hubY=(axle-.5)*length;
-  drawWheelHub(c,(left-.5)*width,hubY,angle,light);
-  drawWheelHub(c,(right-.5)*width,hubY,angle,light);
+  const hubY=(axle-.5)*length;
+  drawWheelHub(c,(left-.5)*width,hubY,phase,light);
+  drawWheelHub(c,(right-.5)*width,hubY,phase,light);
  }
  c.restore();
+}
+
+function vehicleSprites(atlas:HTMLImageElement){
+ const cached=spriteSheets.get(atlas);
+ if(cached)return cached;
+ const sheet=document.createElement('canvas');
+ sheet.width=frameWidth*animationFrames;sheet.height=frameHeight*traffic.length*2;
+ const context=sheet.getContext('2d');
+ if(!context)return;
+ traffic.forEach((kind,slot)=>{
+  for(const direction of [-1,1] as const){
+   const y=(slot*2+(direction===1?1:0)+.5)*frameHeight;
+   for(let frame=0;frame<animationFrames;frame++){
+    paintVehicle(context,atlas,{kind,direction,x:(frame+.5)*frameWidth,y,id:''},frame*2*Math.PI/animationFrames);
+   }
+  }
+ });
+ spriteSheets.set(atlas,sheet);
+ return sheet;
+}
+
+function drawVehicle(c:Brush,atlas:HTMLImageElement,sheet:HTMLCanvasElement|undefined,vehicle:RoadVehicle){
+ const {kind,x,y,direction}=vehicle;
+ const phase=y/(kind.id==='chicken'?3.5:2.8);
+ if(!sheet){paintVehicle(c,atlas,vehicle,phase);return;}
+ const frame=Math.floor(phase*animationFrames/(2*Math.PI))&(animationFrames-1);
+ const row=traffic.indexOf(kind)*2+(direction===1?1:0);
+ c.drawImage(sheet,frame*frameWidth,row*frameHeight,frameWidth,frameHeight,
+  Math.round(x-frameWidth/2),Math.round(y-frameHeight/2),frameWidth,frameHeight);
 }
 
 function sidewalk(c:Brush,left:number,top:number,bottom:number){
@@ -114,29 +144,50 @@ function roadway(c:Brush,left:number,top:number,bottom:number,index:number,color
 
 export const roadViewTop=(road:Road)=>Math.round(crossingY-road.viewHeight*.61);
 
-export function drawRoad(c:Brush,road:Road,art:RoadArt|null){
- const {viewWidth,viewHeight}=road;
- const top=roadViewTop(road),bottom=top+viewHeight;
- const offset=Math.round(road.camera),first=Math.floor(offset/laneWidth);
- const last=Math.ceil((offset+viewWidth)/laneWidth)-1;
- c.save();c.translate(-offset,-top);
+function drawPavement(c:Brush,road:Road,first:number,last:number,top:number,bottom:number){
  for(let index=first;index<=last;index++){
   const left=index*laneWidth;
   if(isRoadRefuge(index))sidewalk(c,left,top,bottom);
   else roadway(c,left,top,bottom,index,roadLane(road,index).color);
  }
- const hit=road.hit;
- if(hit&&art&&road.clock>=hit.squashAt){
-  const height=roadSplatWidth*art.splat.naturalHeight/art.splat.naturalWidth;
-  c.drawImage(art.splat,hit.x-roadSplatWidth/2,hit.y-height/2,roadSplatWidth,height);
- }else{
-  c.fillStyle='#17122179';
-  c.beginPath();c.ellipse(road.x,crossingY+20,10,3,0,0,Math.PI*2);c.fill();
- }
- if(art){
-  for(let index=first;index<=last;index++){
-   for(const vehicle of roadVehicles(road,index,top,bottom))drawVehicle(c,art.traffic,vehicle);
+}
+
+export function createRoadRenderer(c:Brush){
+ const pavement=document.createElement('canvas');
+ const pavementContext=pavement.getContext('2d',{alpha:false});
+ let cachedFirst=0,cachedLast=-1,cachedTop=0;
+ return (road:Road,art:RoadArt|null)=>{
+  const {viewWidth,viewHeight}=road;
+  const top=roadViewTop(road),bottom=top+viewHeight;
+  const offset=Math.round(road.camera),first=Math.floor(offset/laneWidth);
+  const last=Math.ceil((offset+viewWidth)/laneWidth)-1;
+  c.imageSmoothingEnabled=false;
+  if(pavementContext){
+   if(first<cachedFirst||last>cachedLast||top!==cachedTop||pavement.height!==viewHeight){
+    cachedFirst=Math.max(0,first-3);cachedLast=last+3;cachedTop=top;
+    pavement.width=(cachedLast-cachedFirst+1)*laneWidth;
+    pavement.height=viewHeight;
+    pavementContext.setTransform(1,0,0,1,-cachedFirst*laneWidth,-top);
+    drawPavement(pavementContext,road,cachedFirst,cachedLast,top,bottom);
+   }
+   c.drawImage(pavement,cachedFirst*laneWidth-offset,0);
   }
- }
- c.restore();
+  c.save();c.translate(-offset,-top);
+  if(!pavementContext)drawPavement(c,road,first,last,top,bottom);
+  const hit=road.hit;
+  if(hit&&art&&road.time>=hit.squashAt){
+   const height=roadSplatWidth*art.splat.naturalHeight/art.splat.naturalWidth;
+   c.drawImage(art.splat,hit.x-roadSplatWidth/2,hit.y-height/2,roadSplatWidth,height);
+  }else{
+   c.fillStyle='#17122179';
+   c.beginPath();c.ellipse(road.x,crossingY+20,10,3,0,0,Math.PI*2);c.fill();
+  }
+  if(art){
+   const sprites=vehicleSprites(art.traffic);
+   for(let index=first;index<=last;index++){
+    for(const vehicle of roadVehicles(road,index,top,bottom))drawVehicle(c,art.traffic,sprites,vehicle);
+   }
+  }
+  c.restore();
+ };
 }

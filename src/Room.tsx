@@ -1,4 +1,3 @@
-import bedroomBackground from '/assets/bedroom-navy.webp?url';
 import hallwayBackground from './assets/bare-hallway.webp';
 import hallBackground from './assets/bare-hall.webp';
 import bathroomBackground from './assets/bare-bathroom.webp';
@@ -22,7 +21,7 @@ import {activities,activityLocation,activityReason,locationLabels,BATH_READY_AT,
 import {HygieneEffects,PixelPoop,PixelPuddle} from './HygieneEffects';
 import {statLimit,type Action,type Game} from './game';
 import {beds} from './property';
-import {remainingTime} from './GameEvents';
+import {remainingTime} from './duration';
 import type {CareMode} from './HomeScreen';
 import { useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { PixelAvatar } from './PixelAvatar';
@@ -35,6 +34,7 @@ import {playHitSound,prepareHitSound,stopHitSound} from './hitSound';
 import {playRoomSound,prepareRoomSound} from './roomSoundEffects';
 import { haptic } from './telegram';
 import './room-scenes.css';
+let startedBackgroundPreload=false;
 const floorMessSlots=[
  {x:.90,row:0},{x:.10,row:0},{x:.795,row:0},{x:.205,row:0},
  {x:.90,row:1},{x:.10,row:1},{x:.795,row:1},{x:.205,row:1},
@@ -76,13 +76,13 @@ interface Props {
 export function Room(p:Props){
  const {location,speaker}=p;
  useEffect(()=>{
-  const backgrounds=[bedroomBackground,hallwayBackground,hallBackground,bathroomBackground].map(src=>{
+  if(startedBackgroundPreload)return;
+  startedBackgroundPreload=true;
+  for(const src of [hallwayBackground,hallBackground,bathroomBackground]){
    const image=new Image();
+   image.fetchPriority='low';
    image.src=src;
-   void image.decode().catch(()=>{});
-   return image;
-  });
-  return ()=>{backgrounds.length=0;};
+  }
  },[]);
  const stage=useRef<HTMLElement>(null);const actor=useRef<HTMLDivElement>(null);
  const floorShadow=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
@@ -285,10 +285,10 @@ export function Room(p:Props){
  const energyLimit=statLimit(p.game,'energy');
  const sleepRecoveryMs=Math.round((energyLimit-p.game.energy)*3_600_000/beds[p.game.bed].energy);
  const wetness=hairWetness(p.game);
- const statusEnd=activeAction?.ends ?? restUntil ?? undefined;
+ const statusEnd=activeAction?.ends ?? restUntil ?? updated;
  const statusLabel=actionKind?activities[actionKind].name:'Петрашка отдыхает';
- const secondsLeft=statusEnd===undefined?0:Math.max(0,Math.ceil((statusEnd-updated)/1000));
- const showActivity=p.state!=='faint'&&(activeAction?.ends===null||secondsLeft>0);
+ const showActivity=p.state!=='faint'&&(activeAction?.ends===null||statusEnd>updated);
+ const timeLeft=remainingTime(statusEnd,updated);
  const elapsed=activeAction?Math.max(0,updated-activeAction.started):0;
  const toiletElapsed=toiletClock&&toiletClock.id===toiletId?toiletClock.elapsed:elapsed;
  const toiletPhase:ToiletPhase|null=toiletAction?(toiletElapsed<toiletWalkMs?'approach':toiletElapsed<toiletUseAt?'open':'use'):null;
@@ -366,7 +366,7 @@ export function Room(p:Props){
  {yogaAction&&p.active&&p.game.furniture.yoga&&<YogaScene key={yogaAction.id} started={yogaAction.started} seed={yogaAction.yogaSeed} stored={p.game.furniture.yoga} outfit={p.outfit} hygiene={p.hygiene} wetness={wetness}/>}
  {toiletPhase&&showActivity&&<div className="bath-countdown">
   <strong>{toiletPhase==='approach'?'Идёт к унитазу':toiletPhase==='open'?'Поднимает крышку':'В туалете'}</strong>
-  <span role="timer" aria-label="До конца посещения туалета">{Math.floor(secondsLeft/60)}:{String(secondsLeft%60).padStart(2,'0')}</span>
+  <span role="timer" aria-label="До конца посещения туалета">{timeLeft}</span>
   <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>Отменить</button>
  </div>}
  {(location==='bathroom'||location==='hallway')&&<CeilingLampOff/>}
@@ -389,7 +389,7 @@ export function Room(p:Props){
   {!training&&<><strong>{statusLabel}</strong>
   {activeAction?.kind==='ball'
    ?<span aria-live="polite">Возвраты мяча {activeAction.returns}</span>
-   :actionKind!=='computer'&&<span role="timer" aria-label="Осталось">{Math.floor(secondsLeft/60)}:{String(secondsLeft%60).padStart(2,'0')}</span>}</>}
+   :actionKind!=='computer'&&<span role="timer" aria-label="Осталось">{timeLeft}</span>}</>}
   <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>{actionKind==='ball'?'Закончить':actionKind==='computer'?'Встать':'Отменить'}</button>
  </div>}
  {p.state!=='faint'&&!showActivity&&!sceneWalking&&!asleep&&(busy||['hungry','sick','dirty','tired','sad'].includes(p.state)||p.speech!==p.status)&&

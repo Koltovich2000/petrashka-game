@@ -220,8 +220,10 @@
 .toilet-spark{position:absolute;left:41%;top:78%;color:#f9d864;transform:rotate(75deg);animation:wet-drip 1s steps(5) infinite;pointer-events:none}
 .furniture-catalog{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
 .furniture-catalog article{display:flex;flex-direction:column;background:#262a45;border:1px solid #65638b;border-radius:17px;padding:14px}
-.shop-furniture-preview{height:clamp(112px,28vw,168px);display:grid;place-items:center}
-.shop-furniture-preview :is(.furniture-art,.shop-furniture-picture){display:block;width:100%;height:100%}
+.shop-furniture-preview{position:relative;height:clamp(112px,28vw,168px);flex:none;overflow:hidden}
+.shop-furniture-preview :is(.furniture-art,.shop-furniture-picture){
+ position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain
+}
 .furniture-catalog :is(h3,h4){margin:12px 0;font-size:17px;overflow-wrap:anywhere}
 .furniture-catalog p{margin:0 0 12px;font-size:12px;color:#c5c6dc}
 .furniture-catalog button{padding:10px;width:100%;margin-top:auto}

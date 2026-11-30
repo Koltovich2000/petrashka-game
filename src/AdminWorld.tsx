@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {PollResults,remainingTime,useWorldClock} from './GameEvents';
+import {PollResults,useWorldClock} from './GameEvents';
+import {remainingTime} from './duration';
 import {pollLimits,type WorldState} from './world';
 
 export type WorldCommand={kind:'gameMessage';id:string;text:string}|{kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll';id:string}|{kind:'manualVotes';id:string;counts:number[]};

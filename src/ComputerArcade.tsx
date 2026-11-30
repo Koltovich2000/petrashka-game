@@ -1,16 +1,17 @@
-import {useEffect,useLayoutEffect,useRef,useState,type ComponentProps} from 'react';
+import {memo,useEffect,useLayoutEffect,useRef,useState,type ComponentProps} from 'react';
 import {computerRunEnergy,type ComputerSession} from './activities';
 import {GameIcon} from './GameIcon';
 import {PixelAvatar} from './PixelAvatar';
 import {RoadRanking,type RoadRankingLoader} from './RoadRanking';
 import trafficSpriteUrl from './assets/crazy-road-traffic.png';
 import flattenedSpriteUrl from './assets/crazy-road-flattened.png';
-import {advanceRoad,crossingY,newRoad,roadHeight,roadHopTime,roadVehicles,roadWidth,stepRoad,type Road,type RoadVehicle} from './crazyRoad';
-import {drawRoad,roadViewTop,type RoadArt} from './crazyRoadArt';
+import {crossingY,hopRoad,newRoad,roadHeight,roadHopTime,roadVehicles,roadWidth,stepRoad,type Road,type RoadVehicle} from './crazyRoad';
+import {createRoadRenderer,roadViewTop,type RoadArt} from './crazyRoadArt';
 import {prepareRoadCrashSound,roadTrafficSound} from './crazyRoadSound';
 import {isSoundMuted} from './sound';
 import {enterTelegramFullscreen,onTelegramLifecycle} from './telegram';
 import {useRoadMusic} from './useRoadMusic';
+import {lightweightEffects} from './performance';
 import './computer-arcade.css';
 
 export type ComputerAction='computerStart'|'computerFinish'|'computerAbort';
@@ -18,6 +19,7 @@ export type ArcadeCommand=(kind:ComputerAction,id:string,attempt:number,distance
 type Crash={distance:number;vehicle:RoadVehicle};
 type LocalRun={attempt:number;road:Road;crash:Crash|null;finished:boolean};
 type AvatarLook=Pick<ComponentProps<typeof PixelAvatar>,'outfit'|'wetness'|'hygiene'>;
+const RoadAvatar=memo(PixelAvatar);
 
 function readRecord(key:string){
  try{
@@ -115,7 +117,7 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
   </header>
   {(!run||run.crash||message)&&<div className="arcade-actions">
    {!run&&<>
-    <p>Коснись дороги, чтобы шагнуть. Выбирай момент по движению транспорта.</p>
+    <p>Коснись справа, чтобы прыгнуть вперёд, или слева, чтобы прыгнуть назад.</p>
     {session.running
      ?<button type="button" disabled={waiting||blocked} onClick={()=>void submit('computerAbort',session.attempt)}>Закрыть прошлую попытку</button>
      :<button type="button" className="gold-button" disabled={!canStart} onClick={()=>void start()}>{waiting?'Запускаем…':`Играть · ⚡ −${computerRunEnergy}`}</button>}
@@ -137,13 +139,14 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
  road:Road;art:RoadArt|null;look:AvatarLook;active:boolean;onDistance:(distance:number)=>void;onImpact:()=>void;onCrash:(result:Crash)=>void;
 }){
  const canvas=useRef<HTMLCanvasElement>(null);
- const field=useRef<HTMLButtonElement>(null);
+ const field=useRef<HTMLDivElement>(null);
+ const forward=useRef<HTMLButtonElement>(null);
  const avatar=useRef<HTMLSpanElement>(null);
  const [hit,setHit]=useState(false);
  const report=useRef(onCrash);report.current=onCrash;
  const completed=useRef(false);
  const lastDistance=useRef(0);
- const sound=useRef({at:-1,id:''});
+ const sound=useRef({nextCheck:0,id:''});
  const crashSound=useRef(false);
  const stopCrashSound=useRef<(()=>void)|undefined>(undefined);
  useLayoutEffect(()=>()=>stopCrashSound.current?.(),[]);
@@ -151,25 +154,35 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
   const element=canvas.current;
   const input=field.current;
   const actor=avatar.current;
-  const context=element?.getContext('2d');
+  const context=element?.getContext('2d',{alpha:false});
   if(!element||!input||!actor||!context)return;
+  const drawRoad=createRoadRenderer(context);
+  const maxDensity=lightweightEffects||window.matchMedia('(pointer: coarse)').matches?1:1.5;
+  const frameInterval=1000/(lightweightEffects?30:60);
   let scaleX=1,scaleY=1;
+  let lastX=NaN,lastY=NaN,hidden=false,moving=false;
   const paint=()=>{
-   drawRoad(context,road,art);
+   drawRoad(road,art);
    const {hit:impact,move}=road;
    const jump=move?4*Math.sin(Math.min(1,move.elapsed/roadHopTime)*Math.PI):0;
    const x=((impact?.x??road.x)-Math.round(road.camera))*scaleX;
    const y=((impact?.y??crossingY)-jump-roadViewTop(road))*scaleY;
-   actor.style.visibility=impact&&road.clock>=impact.squashAt?'hidden':'';
-   actor.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-51%)`;
-   actor.classList.toggle('arcade-avatar-moving',Boolean(move));
+   const hide=Boolean(impact&&road.time>=impact.squashAt);
+   if(hide!==hidden){actor.style.visibility=hide?'hidden':'';hidden=hide;}
+   if(x!==lastX||y!==lastY){
+    actor.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-51%)`;
+    lastX=x;lastY=y;
+   }
+   if(Boolean(move)!==moving){
+    moving=Boolean(move);actor.classList.toggle('arcade-avatar-moving',moving);
+   }
   };
   const resize=()=>{
    const width=input.clientWidth,height=input.clientHeight;
    if(!width||!height)return;
    const scale=Math.min(width/roadWidth,height/roadHeight);
    const viewWidth=Math.round(width/scale),viewHeight=Math.round(height/scale);
-   const density=Math.min(2,Math.max(1,scale*window.devicePixelRatio));
+   const density=Math.min(maxDensity,Math.max(1,scale*window.devicePixelRatio));
    const rasterWidth=Math.round(viewWidth*density),rasterHeight=Math.round(viewHeight*density);
    if(element.width!==rasterWidth)element.width=rasterWidth;
    if(element.height!==rasterHeight)element.height=rasterHeight;
@@ -185,11 +198,13 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
   const observer=new ResizeObserver(resize);
   observer.observe(input);
   if(!active||completed.current)return()=>observer.disconnect();
-  if(!road.hit)input.focus({preventScroll:true});
-  let frame=0,previous=0,telegramActive=!document.documentElement.hasAttribute('data-page-hidden');
+  if(!road.hit)forward.current?.focus({preventScroll:true});
+  let frame=0,previous=0,nextPaint=0,telegramActive=!document.documentElement.hasAttribute('data-page-hidden');
   let foreground=!document.hidden&&telegramActive;
   function loop(now:number){
-   if(!foreground){previous=0;return;}
+   if(!foreground)return;
+   if(now+1<nextPaint){frame=requestAnimationFrame(loop);return;}
+   nextPaint=Math.max(now,(nextPaint||now)+frameInterval);
    const delta=previous===0?0:(now-previous)/1000;
    previous=now;
    stepRoad(road,delta);
@@ -201,20 +216,25 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
      onImpact();
      stopCrashSound.current=roadTrafficSound(road.hit.vehicle.kind,true);
     }
-    if(road.hit.age>=.9&&road.clock>=road.hit.passAt){
+    if(road.hit.age>=.9&&road.time>=road.hit.passAt){
      completed.current=true;
      report.current({distance:road.distance,vehicle:road.hit.vehicle});
      return;
     }
-   }else if(!isSoundMuted()&&road.time-sound.current.at>.32){
-    const near=[road.lane,road.lane+1].flatMap(lane=>roadVehicles(road,lane,crossingY-16,crossingY+16))
-     .find(v=>Math.abs(v.y-crossingY)<16&&v.id!==sound.current.id);
-    if(near){sound.current={id:near.id,at:road.time};roadTrafficSound(near.kind);}
+   }else if(road.time>=sound.current.nextCheck){
+    sound.current.nextCheck=road.time+.08;
+    if(!isSoundMuted()){
+     for(let lane=Math.max(1,road.lane-1);lane<=road.lane+1;lane++){
+      const near=roadVehicles(road,lane,crossingY,crossingY)
+       .find(vehicle=>Math.abs(vehicle.y-crossingY)<16&&vehicle.id!==sound.current.id);
+      if(near){sound.current={id:near.id,nextCheck:road.time+.32};roadTrafficSound(near.kind);break;}
+     }
+    }
    }
    frame=requestAnimationFrame(loop);
   }
   function setForeground(value:boolean){
-   foreground=value;previous=0;cancelAnimationFrame(frame);
+   foreground=value;previous=0;nextPaint=0;cancelAnimationFrame(frame);
    if(value&&!completed.current)frame=requestAnimationFrame(loop);
   }
   function visibility(){setForeground(!document.hidden&&telegramActive);}
@@ -223,11 +243,19 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
   const unsubscribe=onTelegramLifecycle(()=>{telegramActive=true;visibility();},()=>{telegramActive=false;visibility();});
   return()=>{observer.disconnect();cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',visibility);unsubscribe?.();};
  },[road,art,active,onDistance,onImpact]);
- return <button type="button" className="arcade-field" ref={field} disabled={hit||!active} aria-hidden={!active||undefined} aria-label="Шагнуть вперёд"
-   onClick={()=>advanceRoad(road)} onKeyDown={event=>{if(event.repeat&&(event.key==='Enter'||event.key===' '))event.preventDefault();}}>
+ return <div className="arcade-field" ref={field} aria-hidden={!active||undefined} onKeyDown={event=>{
+  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+   event.preventDefault();
+   if(active&&!hit&&!event.repeat)hopRoad(road,event.key==='ArrowRight'?1:-1);
+  }else if(event.repeat&&(event.key==='Enter'||event.key===' '))event.preventDefault();
+ }}>
    <canvas ref={canvas} width={roadWidth} height={roadHeight} aria-hidden="true"/>
    <span ref={avatar} className="arcade-avatar" aria-hidden="true">
-    <PixelAvatar {...look} state={hit?'pain':'happy'} viewBox="17 -6 66 110"/>
+    <RoadAvatar {...look} state={hit?'pain':'happy'} viewBox="17 -6 66 110"/>
    </span>
-  </button>
+   <div className="arcade-input">
+    <button type="button" disabled={hit||!active} aria-label="Прыгнуть назад" onClick={()=>hopRoad(road,-1)}/>
+    <button type="button" ref={forward} disabled={hit||!active} aria-label="Прыгнуть вперёд" onClick={()=>hopRoad(road,1)}/>
+   </div>
+  </div>
 }

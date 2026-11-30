@@ -2,6 +2,7 @@ import {serverNow as clockNow} from './gameClock';
 import {useEffect,useRef,useState} from 'react';
 import {TUTORIAL} from './balance';
 import {dailyDay,dailyStart,newDaily,nextDailyReset,tasks,type DailyReward} from './dailyTasks';
+import {remainingTime} from './duration';
 import {rubles} from './economy';
 import type {Game} from './game';
 import {GameIcon} from './GameIcon';
@@ -25,14 +26,6 @@ export function useWorldClock(serverNow?:number){
  return now;
 }
 
-export function remainingTime(endsAt:number,now:number){
- const seconds=Math.max(0,Math.ceil((endsAt-now)/1000));
- const hours=Math.floor(seconds/3600);
- const minutes=String(Math.floor(seconds/60)%60).padStart(2,'0');
- const remainder=String(seconds%60).padStart(2,'0');
- return hours?`${hours}:${minutes}:${remainder}`:`${minutes}:${remainder}`;
-}
-
 export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;serverNow?:number;onClose:()=>void;onClaim:(reward:DailyReward)=>Promise<boolean>}){
  const dialog=useRef<HTMLDialogElement>(null);
  const now=useWorldClock(serverNow);
@@ -54,7 +47,7 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
  return <dialog ref={dialog} className="event-dialog task-notebook" aria-labelledby="daily-title" onClose={onClose}>
   <header><h2 id="daily-title"><GameIcon name="tasks"/> Задания на день</h2>
    <button type="button" className="event-close" aria-label="Закрыть тетрадь" onClick={()=>dialog.current?.close()}>×</button></header>
-  <p className="task-reset">Задания обновляются каждые 24 часа в 12:00 МСК. Следующее обновление в {moscowTime.format(nextDailyReset(now))} МСК.</p>
+  <p className="task-reset">Задания обновляются каждый день в 12:00 МСК. До обновления {remainingTime(nextDailyReset(now),now)}.</p>
   {game.tutorial<TUTORIAL.done&&<p>Задания начнут засчитываться после обучения.</p>}
   {feedback&&<p role="status">{feedback}</p>}
   {daily?<ol>{daily.ids.map(id=>{
@@ -146,7 +139,7 @@ function PollNotice({poll,serverNow,playerId,suspended,onVote,onOpenChange}:{pol
     {error&&!done&&!waiting&&poll.choice===null&&<p role="alert">{error}</p>}
     <footer className="poll-meta">
      <span><GameIcon name="voters"/>{total} {voteWords[votePlural.select(total)]}</span>
-     {!done&&<span><GameIcon name="clock"/><time dateTime={new Date(poll.endsAt).toISOString()}>До {moscowTime.format(poll.endsAt)} МСК</time></span>}
+     {!done&&<span><GameIcon name="clock"/><time dateTime={new Date(poll.endsAt).toISOString()}>Осталось {remainingTime(poll.endsAt,now)}</time></span>}
     </footer>
     {done&&<button type="button" className="poll-ok" onClick={dismiss}>Ок</button>}
    </div>

@@ -84,7 +84,7 @@ export function AdminPanel({game,local,error,onSet,onChange}:{
     <button type="submit" className="gold-button" disabled={saving||Object.keys(draft).length===0}>{saving?'Сохраняем…':'Сохранить настройки'}</button>
    </form>
    {local&&<div className="time-tools">
-    {[1,8,24].map(hours=><button key={hours} type="button" onClick={()=>simulate(hours)}>Прошло {hours} ч.</button>)}
+    {[1,8,24].map(hours=><button key={hours} type="button" onClick={()=>simulate(hours)}>Прошло {hours}ч</button>)}
    </div>}
   </dialog>
  </>;

@@ -131,7 +131,7 @@ function Players({request,changePlayer,changeAll}:{request:Request;changePlayer:
   </form>
   <Feedback error={directory.error} reload={directory.reload}>
    {data?<>
-    <dl className="admin-summary"><div><dt>Всего игроков</dt><dd>{data.total}</dd></div><div><dt>Активны за 24 ч.</dt><dd>{data.active}</dd></div></dl>
+    <dl className="admin-summary"><div><dt>Всего игроков</dt><dd>{data.total}</dd></div><div><dt>Активны за 24ч</dt><dd>{data.active}</dd></div></dl>
     {data.players.length?<ul className="admin-list">{data.players.map(player=><li key={player.id}>
      <button type="button" onClick={()=>setSelected(player.id)}>
       <span><strong dir="auto">{player.name||`Игрок ${player.id}`}</strong><small>ID {player.id} · Ур. {player.level}</small></span>
