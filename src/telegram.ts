@@ -5,6 +5,9 @@ interface WebApp {
  ready(): void;
  expand(): void;
  close?(): void;
+ isFullscreen?: boolean;
+ requestFullscreen?(): void;
+ exitFullscreen?(): void;
  isVersionAtLeast(version: string): boolean;
  setHeaderColor(color: string): void;
  setBackgroundColor(color: string): void;
@@ -41,6 +44,13 @@ export function closeTelegramApp(){
  if(!inTelegram||!telegram?.close)return false;
  telegram.close();
  return true;
+}
+
+export function enterTelegramFullscreen(){
+ const app=telegram;
+ if(!inTelegram||!app?.isVersionAtLeast('8.0')||app.isFullscreen||!app.requestFullscreen||!app.exitFullscreen)return;
+ app.requestFullscreen();
+ return ()=>app.exitFullscreen?.();
 }
 
 export function onTelegramLifecycle(activate: () => void, deactivate: () => void) {

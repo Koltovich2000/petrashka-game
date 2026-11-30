@@ -48,6 +48,10 @@ export function FurnitureArt({kind,fit=false}:{kind:FurnitureId;fit?:boolean}){
 
 // Keep only the simple vector contours that are drawn when an item is targeted.
 const outlines={
+ hallSpeaker:{
+  viewBox:'1130 583 121 259',
+  outline:'M1133 594L1143 588H1229L1247 592V831L1226 838L1141 832L1133 826Z',
+ },
  tray:{
   viewBox:'0 0 64 40',
   outline:'M6 12H58L61 32L60 34H4L3 32Z',

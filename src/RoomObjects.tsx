@@ -32,7 +32,7 @@ export function RoomObjects({speakerPlaying,onSpeaker,game,location,onActivity,o
    onClick={()=>{if(speaker)onSpeaker();else if(!decor)onActivity(item.id);}}>
    {art}
    {speaker&&speakerPlaying&&<SpeakerLights/>}
-   {!decor&&<FurnitureOutline kind={item.id}/>}
+   {(speaker||!decor)&&<FurnitureOutline kind={item.id}/>}
   </button>;
  })}
  </>;

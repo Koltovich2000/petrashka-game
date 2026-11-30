@@ -65,8 +65,8 @@ type Motion={x:number;y:number;vx:number;vy:number;tilt:number;phase:Phase;elaps
 const resting=():Motion=>({x:0,y:0,vx:0,vy:0,tilt:0,phase:'idle',elapsed:0,direction:1});
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 interface Props {
- speaker:SpeakerControls; statHud:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
- game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>void;
+ speaker:SpeakerControls; onComputerReady:(id:string)=>void; statHud:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
+ game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;
  active:boolean; wallTime:number; hygiene:number; onWake:()=>void; outfit:Outfit; state:string; status:string; speech:string;
  speechAction?:{label:string;run:()=>void};
@@ -88,7 +88,6 @@ export function Room(p:Props){
  const floorShadow=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
  useHeldVoice(motion.phase==='dragging',p.active);
  const dogBallPartner=useRef<DogBallPartner>(null);
- const floorMesses=useRef<HTMLDivElement>(null);
  const [roomSize,setRoomSize]=useState({width:0,height:0});
  const [muted,setMuted]=useState(isSoundMuted);const [hitCount,setHitCount]=useState(0);
  const [hit,setHit]=useState<Hit>('head');
@@ -219,6 +218,7 @@ export function Room(p:Props){
 
  const activeAction=p.game.roomAction;
  const actionKind=activeAction?.kind;
+ const computerSession=activeAction?.kind==='computer'&&activeAction.ends===null?activeAction:null;
  // Finish ordinary walking on the same clock as the 1.2s CSS movement,
  // independently of the three-second server sync interval.
  const approachId=activeAction?.id;
@@ -295,6 +295,9 @@ export function Room(p:Props){
  const toiletOnFloor=toiletPhase!==null;
  const cleaning=actionKind==='clean';
  const approaching=toiletPhase?toiletPhase==='approach':bathAction?bathWalking:activeAction&&actionKind!=='dumbbells'&&actionKind!=='tray'&&approachDone!==activeAction.id&&elapsed<1200;
+ const readyComputerId=p.active&&location==='room'&&!approaching?computerSession?.id:undefined;
+ const {onComputerReady}=p;
+ useLayoutEffect(()=>{if(readyComputerId)onComputerReady(readyComputerId);},[readyComputerId,onComputerReady]);
  const scrubbing=cleaning&&!approaching;
  const cleanupReason=activityReason(p.game,'clean',location);
  const dogMesses=(p.game.dogCare?.messes??[]).filter(mess=>mess.location===location);
@@ -329,30 +332,6 @@ export function Room(p:Props){
   '--toilet-lift-duration':`${toiletUseAt-toiletWalkMs}ms`,'--toilet-lift-delay':`${-Math.max(0,toiletElapsed-toiletWalkMs)}ms`,
  } as CSSProperties:walkStyle;
  const busy=motion.phase!=='idle';
- const trackMessOverlap=busy||sceneWalking||Boolean(activeAction);
- const messTargets=useRef<HTMLButtonElement[]>([]);
- const messIds=dogMesses.map(mess=>mess.at).join(',');
- useLayoutEffect(()=>{
-  const layer=floorMesses.current,mascot=actor.current?.querySelector('.mascot');
-  if(!p.active||!hasMesses||!layer||!mascot)return;
-  messTargets.current=Array.from(layer.querySelectorAll('button'));
-  let frame=0;
-  function update(){
-   const body=mascot!.getBoundingClientRect();
-   const bodyInset=body.width*.18;
-   const visible=getComputedStyle(mascot!).visibility==='visible';
-   const covered=messTargets.current.map(button=>{
-    const mark=button.getBoundingClientRect();
-    return {button,hide:visible&&!button.classList.contains('scrubbing')&&
-     mark.right+10>body.left+bodyInset&&mark.left-10<body.right-bodyInset&&
-     mark.bottom+10>body.top&&mark.top-10<body.bottom};
-   });
-   for(const {button,hide} of covered)button.toggleAttribute('data-covered',hide);
-   if(trackMessOverlap)frame=requestAnimationFrame(update);
-  }
-  update();
-  return()=>cancelAnimationFrame(frame);
- },[p.active,location,hasMesses,p.game.floorMess[location],messIds,roomSize,trackMessOverlap,asleep]);
  const eatingFood=!busy&&!activeAction&&!p.sleeping&&p.state!=='faint'?p.eatenFood:null;
  const avatarPose=sceneWalking||approaching?'walking':toiletPhase==='open'?'idle':dumbbellPhase==='reach'?'dumbbell-reach':dumbbellPhase==='stand'?'dumbbell-stand':eatingFood?'eating':actionKind??motion.phase;
  function stepSound(event:AnimationEvent<HTMLElement>){
@@ -393,7 +372,7 @@ export function Room(p:Props){
  {(location==='bathroom'||location==='hallway')&&<CeilingLampOff/>}
  <button className="sound-toggle" aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{setMuted(!muted);muteSound(!muted);if(!muted)stopHitSound();else unlockSound();}}>{muted?'🔇':'🔊'}</button>
  {p.statHud}
- {hasMesses&&<div ref={floorMesses} className="floor-messes">{messPositions.map(point=>{
+ {hasMesses&&<div className="floor-messes">{messPositions.map(point=>{
   const {mess,x,bottom,size}=point;
   const reason=mess?activityReason(p.game,'clean',location,mess.at):cleanupReason;
   const label=mess?.kind==='pee'?'Вытереть лужу за собакой':mess?'Убрать кучку за собакой':'Убрать какашки с пола';
@@ -406,12 +385,12 @@ export function Room(p:Props){
  })}</div>}
  <div ref={floorShadow} className="floor-shadow" aria-hidden="true" style={{transform:toiletOnFloor?undefined:`translate(calc(-50% + var(--motion-x,0px) + ${actionKind==='ball'||actionKind==='dumbbells'?activityOffset:0}px),${actionKind==='dumbbells'?activityY:0}px) scale(var(--shadow-scale,1))`,opacity:'var(--shadow-opacity,.55)'}}/>
  <div ref={actor} className={'actor-position motion-'+motion.phase+(actionKind?' activity-'+actionKind:'')+(p.sleeping?' activity-sleep':'')+(p.state==='faint'?' is-dead':'')} style={{'--x':`calc(var(--motion-x,0px) + ${activityOffset}px)`,'--y':`calc(var(--motion-y,0px) + ${activityY}px)`,'--tilt':'var(--motion-tilt,0deg)','--direction':motion.direction,'--clean-facing':cleanFacing,'--hit-x':`${(reactions[hit].cell%3)*50}%`,'--hit-y':`${Math.floor(reactions[hit].cell/3)*50}%`} as CSSProperties}>
- {showActivity&&actionKind!=='tray'&&!bathAction&&!toiletPhase&&<div className={`actor-activity${training?' training-cancel':''}`}>
+ {showActivity&&actionKind!=='tray'&&!computerSession&&!bathAction&&!toiletPhase&&<div className={`actor-activity${training?' training-cancel':''}`}>
   {!training&&<><strong>{statusLabel}</strong>
   {activeAction?.kind==='ball'
    ?<span aria-live="polite">Возвраты мяча {activeAction.returns}</span>
-   :<span role="timer" aria-label="Осталось">{Math.floor(secondsLeft/60)}:{String(secondsLeft%60).padStart(2,'0')}</span>}</>}
-  <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>{activeAction?.kind==='ball'?'Закончить':'Отменить'}</button>
+   :actionKind!=='computer'&&<span role="timer" aria-label="Осталось">{Math.floor(secondsLeft/60)}:{String(secondsLeft%60).padStart(2,'0')}</span>}</>}
+  <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>{actionKind==='ball'?'Закончить':actionKind==='computer'?'Встать':'Отменить'}</button>
  </div>}
  {p.state!=='faint'&&!showActivity&&!sceneWalking&&!asleep&&(busy||['hungry','sick','dirty','tired','sad'].includes(p.state)||p.speech!==p.status)&&
   <div className="speech" aria-live="polite">

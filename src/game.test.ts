@@ -37,9 +37,10 @@ test('сон без таймера: заморозка, энергия, явно
 });
 test('сон запускается вручную из любой комнаты и прерывает незавершённое занятие',()=>{
  assert.equal(parseSave(JSON.stringify(fresh(0)),600000).sleepUntil,null);
- const playing=startActivity(fresh(0),'computer',0);
+ const seated=startActivity(fresh(0),'computer',0);
+ const playing=runGameCommand(seated,{kind:'computerStart',id:seated.roomAction!.id,attempt:1},1000,'room');
  const sleeping=runGameCommand(playing,{kind:'care',action:'sleep'},60_000,'bathroom');
- assert.deepEqual([sleeping.sleepUntil,sleeping.roomAction,sleeping.energy,sleeping.food],[-1,null,90,96]);
+ assert.deepEqual([sleeping.sleepUntil,sleeping.roomAction,sleeping.energy,sleeping.food],[-1,null,95,100]);
  const reloaded=parseSave(JSON.stringify(sleeping),600_000);
  assert.deepEqual([reloaded.sleepUntil,reloaded.roomAction,reloaded.economy.xp],[-1,null,0]);
  assert.equal(wake(reloaded,reloaded.updated).sleepUntil,null);
@@ -51,9 +52,10 @@ test('сон запускается вручную из любой комнат�
  const afterBath=act(bathing,'sleep',BATH_READY_AT);
  assert.deepEqual([afterBath.roomAction,afterBath.sleepUntil,afterBath.hairWashedAt],[null,-1,BATH_READY_AT]);
  const completed=advance(playing,600_000,true);
- assert.deepEqual([completed.energy,completed.food,completed.economy.xp],[90,96,16]);
+ assert.deepEqual([completed.energy,completed.food,completed.economy.xp],[94.25,99.25,0]);
+ assert.equal(completed.roomAction?.ends,null);
  const later=advance(completed,1_200_000,true);
- assert.deepEqual([later.energy,later.food],[89.25,95.25]);
+ assert.deepEqual([later.energy,later.food],[93.5,98.5]);
 });
 test('ограничения гигиены включают границы 50, 20 и 10',()=>{
  for(const [value,stage] of [[51,'clean'],[50,'wet'],[21,'wet'],[20,'smelly'],[11,'smelly'],[10,'accident'],[0,'accident']] as const)assert.equal(hygieneStage(value),stage);
@@ -292,7 +294,7 @@ test('отмена ванны сохраняет полученную гигие
  const afterReload=parseSave(JSON.stringify(cancelActivity(computer,1000)),600000);
  assert.equal(afterReload.roomAction,null);
  assert.deepEqual(afterReload.economy,{balance:0,xp:0});
- assert.deepEqual([afterReload.energy,afterReload.food,afterReload.hygiene,afterReload.mood],[90,96,39,50]);
+ assert.deepEqual([afterReload.energy,afterReload.food,afterReload.hygiene,afterReload.mood],[99.25,99.25,39.5,49.5]);
 });
 test('какашки сохраняются в своей комнате после мытья и перезагрузки',()=>{
  const dirty=recordFloorMess({...fresh(0),hygiene:10},'hallway');
@@ -315,12 +317,39 @@ test('уборка убирает только выбранную кучку и 
  assert.deepEqual(recordFloorMess(cleaned,'bathroom').floorMess,{room:true});
  assert.deepEqual([cleaned.hygiene,cleaned.mood,cleaned.energy,cleaned.cares],[10,100,100,0]);
 });
-test('компьютер: ресурсы, 10 минут, офлайн и точное завершение',()=>{
- const g={...fresh(0),mood:30,economy:{balance:245,xp:100}};const started=startActivity(g,'computer',0);assert.deepEqual([started.energy,started.food,started.hygiene],[90,96,99]);
- const done=parseSave(JSON.stringify(started),600000);assert.equal(done.mood,42);assert.equal(done.roomAction,null);assert.equal(done.food,96);
- assert.deepEqual(done.economy,{balance:245,xp:116});assert.deepEqual(parseSave(JSON.stringify(done),600000).economy,done.economy);
- assert.deepEqual(runGameCommand(started,{kind:'care',action:'sleep'},600_000,'room').economy,done.economy);
- assert.match(activityReason({...g,energy:14},'computer'),/15 энергии/);assert.match(activityReason({...g,food:9},'computer'),/10 сытости/);
+test('компьютер: меню бесплатное, повтор команды не списывает энергию и не выдаёт опыт дважды',()=>{
+ const g={...fresh(0),mood:30,economy:{balance:245,xp:100}};
+ const seated=runGameCommand(g,{kind:'activity',activity:'computer'},0,'room');
+ const id=seated.roomAction!.id;
+ const loaded=parseSave(JSON.stringify(seated),600_000);
+ assert.equal(loaded.roomAction?.ends,null);
+ assert.deepEqual([seated.energy,seated.food,seated.hygiene],[100,100,100]);
+ const start={kind:'computerStart',id,attempt:1} as const;
+ const finish={kind:'computerFinish',id,attempt:1} as const;
+ assert.equal(runGameCommand({...seated,energy:4.9},start,0,'room').energy,4.9);
+ assert.equal(runGameCommand(seated,finish,0,'room').economy.xp,100);
+ const playing=runGameCommand(seated,start,1000,'room');
+ assert.equal(playing.energy,95);
+ assert.equal(runGameCommand(playing,start,1000,'room').energy,95);
+ const restored=parseSave(JSON.stringify(playing),1500);
+ assert.equal(restored.roomAction?.kind==='computer'&&restored.roomAction.ends===null&&restored.roomAction.running,true);
+ const done=runGameCommand(restored,finish,2000,'room');
+ assert.equal(done.mood,42);
+ assert.deepEqual(done.economy,{balance:245,xp:116});
+ assert.equal(runGameCommand(done,finish,2000,'room').economy.xp,116);
+ const second=runGameCommand(done,{...start,attempt:2},2500,'room');
+ const abandoned=runGameCommand(second,{kind:'computerAbort',id,attempt:2},3000,'room');
+ assert.equal(abandoned.energy,90);
+ assert.equal(runGameCommand(abandoned,{...finish,attempt:2},3500,'room').economy.xp,116);
+});
+test('старое сохранение с оплаченным сеансом компьютера завершается без повторного списания',()=>{
+ const g={...fresh(0),mood:30,energy:90,food:96,roomAction:{kind:'computer',started:0,ends:600_000,id:'legacy',bonus:true}};
+ const done=parseSave(JSON.stringify(g),600_000);
+ assert.equal(done.roomAction,null);
+ assert.equal(done.energy,90);
+ assert.equal(done.food,96);
+ assert.equal(done.mood,42);
+ assert.equal(done.economy.xp,16);
 });
 test('мяч в прихожей: +1 за возврат без лимита, сохранение счёта и перезарядки',()=>{
  const initial={...fresh(0),mood:97};
@@ -628,12 +657,13 @@ test('задания обновляются раз в сутки в полден
 test('компьютер засчитывается только по завершении и в день завершения',()=>{
  const noon=Date.UTC(2026,10,22,9);
  const start=withDaily(fresh(noon),['computerOnce','computerThree','computerFive']);
- let game=start;
+ let game=runGameCommand(start,{kind:'activity',activity:'computer'},noon,'room');
+ const id=game.roomAction!.id;
  for(let i=0;i<5;i++){
-  const at=noon+i*600_000;
-  game=runGameCommand(game,{kind:'activity',activity:'computer'},at,'room');
+  const at=noon+i*10_000,attempt=i+1;
+  game=runGameCommand(game,{kind:'computerStart',id,attempt},at,'room');
   assert.equal(game.daily?.counts.computerFive??0,i);
-  game=runGameCommand(game,{kind:'sync'},at+600_000,'room');
+  game=runGameCommand(game,{kind:'computerFinish',id,attempt},at+3000,'room');
  }
  assert.deepEqual(game.daily?.counts,{computerOnce:1,computerThree:3,computerFive:5});
  assert.deepEqual(game.dailyRewards,start.daily.ids.map(id=>({day:start.daily.day,id})));
@@ -641,7 +671,8 @@ test('компьютер засчитывается только по завер
 
  const before=withDaily(fresh(noon-60_000),['computerOnce']);
  const playing=runGameCommand(before,{kind:'activity',activity:'computer'},noon-60_000,'room');
- const crossed=runGameCommand(playing,{kind:'sync'},noon+540_000,'room');
+ const run=runGameCommand(playing,{kind:'computerStart',id:playing.roomAction!.id,attempt:1},noon-30_000,'room');
+ const crossed=runGameCommand(run,{kind:'computerFinish',id:playing.roomAction!.id,attempt:1},noon+3000,'room');
  assert.ok(crossed.dailyRewards?.every(reward=>reward.day!==before.daily.day)??true);
 });
 
@@ -652,8 +683,8 @@ test('цель по показателям засчитывается на от�
  assert.equal(runGameCommand(base,{kind:'sync'},at,'room').dailyRewards,undefined);
  const ready=runGameCommand(base,{kind:'sync'},at+225_000,'room');
  assert.deepEqual(ready.dailyRewards,[{day:base.daily.day,id:'balancedStats'}]);
- const completed=withDaily({...fresh(at),mood:68,energy:90,food:84,hygiene:81},['balancedStats']);
- const playing=runGameCommand(completed,{kind:'activity',activity:'computer'},at,'room');
+ const completed=withDaily({...fresh(at),mood:68,energy:90,food:80.5,hygiene:81},['balancedStats']);
+ const playing:Game={...completed,roomAction:{kind:'computer',started:at,ends:at+600_000,id:'paid-legacy',bonus:true}};
  const after=runGameCommand(playing,{kind:'sync'},at+1_200_000,'room');
  assert.ok(after.food<80);
  assert.deepEqual(after.dailyRewards,[{day:base.daily.day,id:'balancedStats'}]);

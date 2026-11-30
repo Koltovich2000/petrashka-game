@@ -22,7 +22,7 @@ export const activities={
  bath:{name:'Моется',location:'bathroom',minutes:null,energy:2,food:0,hygiene:0,mood:0,fitness:0,minEnergy:0,minFood:0},
  toilet:{name:'На унитазе',location:'bathroom',minutes:1,energy:0,food:0,hygiene:0,mood:4,fitness:0,minEnergy:0,minFood:0},
  ball:{name:'Играет в мяч',location:'hallway',minutes:null,energy:10,food:0,hygiene:0,mood:0,fitness:0,minEnergy:10,minFood:0},
- computer:{name:'Играет за компьютером',location:'room',minutes:10,energy:10,food:4,hygiene:1,mood:12,fitness:0,minEnergy:15,minFood:10},
+ computer:{name:'Играет за компьютером',location:'room',minutes:null,energy:0,food:0,hygiene:0,mood:12,fitness:0,minEnergy:0,minFood:0},
  yoga:{name:'Занимается йогой',location:'hall',minutes:10,energy:8,food:5,hygiene:2,mood:8,fitness:6,minEnergy:13,minFood:15},
  dumbbells:{name:'Тренируется с гантелями',location:'hall',minutes:10,energy:18,food:12,hygiene:8,mood:3,fitness:10,minEnergy:23,minFood:30},
  tray:{name:'Собака пользуется лотком',location:'bathroom',minutes:dogTrayDuration/60_000,energy:0,food:0,hygiene:12,mood:10,fitness:0,minEnergy:0,minFood:0},
@@ -35,9 +35,13 @@ export type RoomAction=ActionSession&(
  | {kind:'yoga';ends:number;yogaSeed:number}
  | {kind:'bath';ends:null}
  | {kind:'ball';ends:null;returns:number}
+ | {kind:'computer';ends:null;attempt:number;running:boolean;runStartedAt?:number}
 );
+export type ComputerSession=Extract<RoomAction,{kind:'computer';ends:null}>;
 export const BATH_READY_AT=680, BATH_STROKE_GAIN=1, BALL_RETURN_GAIN=1;
 export const computerXP=16;
+export const computerRunEnergy=5;
+const legacyComputerDuration=10*60_000;
 
 export function activityLocation(action:RoomAction):Location{
  return action.kind==='clean'&&action.cleanupLocation?action.cleanupLocation:activities[action.kind].location;
@@ -68,6 +72,7 @@ export function startActivity(g:Game,kind:ActivityKind,now=Date.now(),location?:
  const session={id:`${s.updated}-${kind}`,started:s.updated,bonus:kind==='toilet'||kind==='tray'?s.updated>=s.toiletBonusAt:true};
  const roomAction:RoomAction=kind==='bath'?{...session,kind,ends:null}
   :kind==='ball'?{...session,kind,ends:null,returns:0}
+  :kind==='computer'?{...session,kind,ends:null,attempt:0,running:false}
   :kind==='yoga'?{...session,kind,ends:s.updated+activities.yoga.minutes*60000,yogaSeed:Math.floor(Math.random()*2**32)}
   :{...session,kind,ends:s.updated+(kind==='tray'?dogTrayDuration:activities[kind].minutes*60000),
    ...(kind==='clean'?{cleanupLocation:location,...(dogMessAt===undefined?{}:{cleanupDogMessAt:dogMessAt})}:{})};
@@ -75,7 +80,7 @@ export function startActivity(g:Game,kind:ActivityKind,now=Date.now(),location?:
 }
 export function parseRoomAction(raw:unknown,g:Game):RoomAction|null{
  if(!raw||typeof raw!=='object')return null;
- const action=raw as ActionSession&{kind:ActivityKind;ends:number|null;returns?:number;yogaSeed?:number};
+ const action=raw as ActionSession&{kind:ActivityKind;ends:number|null;returns?:number;yogaSeed?:number;attempt?:number;running?:boolean};
  const {kind,id,started,ends,bonus}=action;
  if(!Object.hasOwn(activities,kind)||typeof id!=='string'||!Number.isFinite(started)||started>g.updated)return null;
  if(kind==='bath'){
@@ -86,6 +91,14 @@ export function parseRoomAction(raw:unknown,g:Game):RoomAction|null{
   const returns=action.returns;
   return ends===null&&typeof returns==='number'&&Number.isSafeInteger(returns)&&returns>=0
    ?{...action,kind,ends,returns}:null;
+ }
+ if(kind==='computer'){
+  if(ends===started+legacyComputerDuration)return {kind,id,started,ends,bonus};
+  const {attempt,running,runStartedAt}=raw as ComputerSession;
+  if(ends!==null||typeof attempt!=='number'||!Number.isSafeInteger(attempt)||attempt<0)return null;
+  const inRun=attempt>0&&running===true;
+  return {kind,id,started,ends,bonus,attempt,running:inRun,
+   ...(inRun&&typeof runStartedAt==='number'&&Number.isSafeInteger(runStartedAt)&&runStartedAt>=started&&runStartedAt<=g.updated?{runStartedAt}:{})};
  }
  if(kind==='clean'&&(!isLocation(action.cleanupLocation)||!canClean(g,action.cleanupLocation,action.cleanupDogMessAt)))return null;
  if(kind==='tray'&&(ends===started+60_000||ends===started+dogTrayDuration))return {id,kind,started,ends:started+dogTrayDuration,bonus};
@@ -109,6 +122,21 @@ export function returnBall(g:Game,id:string,now=Date.now()):Game{
  if(s.health===0||action?.kind!=='ball'||action.id!==id)return s;
  const mood=changeStat(s,'mood',BALL_RETURN_GAIN);
  return {...s,mood,roomAction:{...action,returns:action.returns+1},cares:s.cares+Number(mood>s.mood)};
+}
+export function computerAttempt(g:Game,kind:'computerStart'|'computerFinish'|'computerAbort',id:string,attempt:number):Game{
+ const action=g.roomAction;
+ if(g.health<=0||g.sleepUntil!==null||action?.kind!=='computer'||action.ends!==null||action.id!==id)return g;
+ if(!Number.isSafeInteger(attempt))return g;
+ if(kind==='computerStart'){
+  if(action.running||attempt!==action.attempt+1||g.energy<computerRunEnergy)return g;
+  return {...g,energy:changeStat(g,'energy',-computerRunEnergy),roomAction:{...action,attempt,running:true,runStartedAt:g.updated}};
+ }
+ if(!action.running||action.attempt!==attempt)return g;
+ const {runStartedAt:_,...session}=action;
+ const next:Game={...g,roomAction:{...session,running:false}};
+ if(kind==='computerAbort')return next;
+ return {...next,cares:g.cares+1,mood:changeStat(g,'mood',activities.computer.mood),
+  economy:{...g.economy,xp:g.economy.xp+computerXP}};
 }
 export function finishActivity(g:Game):Game{
  const action=g.roomAction;if(!action||action.ends===null)return g;const a=activities[action.kind];

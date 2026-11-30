@@ -1,5 +1,5 @@
 import {addHairPaint} from './waterPaint';
-import {activityReason,buyFurniture,furnitureCatalog,activities,isLocation,parseFurniture,returnBall,scrubBath,startActivity,type ActivityKind,type FurnitureId,type Location} from './activities';
+import {activityReason,buyFurniture,computerAttempt,furnitureCatalog,activities,isLocation,parseFurniture,returnBall,scrubBath,startActivity,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {FOOD,TUTORIAL,type FoodId} from './balance';
 import {applyClothing} from './economy';
 import {act,adoptDog,surrenderDog,reclaimDog,buyDogFood,feedDog,advance,beginTutorial,LAST_INTRO_SCENE,setAdminStat,cancelActivity,feed,recordFloorMess,wake,type Action,type Game} from './game';
@@ -30,6 +30,8 @@ export type GameCommand=
  |{kind:'dailyClaim';day:number;id:TaskId}
  |{kind:'care';action:Action;food?:FoodId}
  |{kind:'activity';activity:ActivityKind;dogMessAt?:number}
+ |{kind:'computerStart'|'computerAbort';id:string;attempt:number}
+ |{kind:'computerFinish';id:string;attempt:number;distance?:number}
  |{kind:'wash'|'ball';id:string}
  |{kind:'clothing';category:Category;index:number}
  |{kind:'buyFurniture';id:FurnitureId}
@@ -91,6 +93,7 @@ export function runGameCommand(game:Game,command:GameCommand,now:number,location
  if(command.kind==='ball'&&current.roomAction?.kind==='ball'&&next.roomAction?.kind==='ball'&&next.roomAction.returns>current.roomAction.returns){
   return recordDailyBallReturn(next,wallTime);
  }
+ if(command.kind==='computerFinish'&&next.cares>current.cares)return recordDailyFinish(next,'computer',wallTime);
  return next;
 }
 
@@ -123,6 +126,8 @@ function applyCommand(game:Game,command:GameCommand,location:Location,admin:bool
   if(command.action==='feed')return FOOD.some(item=>item.id===command.food)?feed(game,command.food!,game.updated):game;
   return command.action==='pet'||command.action==='sleep'?act(game,command.action,game.updated):game;
  case 'activity':return Object.hasOwn(activities,command.activity)&&!activityReason(game,command.activity,location,command.dogMessAt)?startActivity(game,command.activity,game.updated,location,command.dogMessAt):game;
+ case 'computerStart':case 'computerFinish':case 'computerAbort':
+  return location==='room'?computerAttempt(game,command.kind,command.id,command.attempt):game;
  case 'cancel':return cancelActivity(game,game.updated);
  case 'wake':return wake(game,game.updated);
  case 'adopt':return adoptDog(game,command.dogName);

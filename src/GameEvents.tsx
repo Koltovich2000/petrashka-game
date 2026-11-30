@@ -93,7 +93,7 @@ export function PollResults({poll}:{poll:PollState}){
 
 type Vote=(id:string,choice:number)=>Promise<boolean>;
 
-function PollNotice({poll,serverNow,playerId,suspended,onVote}:{poll:PollState;serverNow:number;playerId:string;suspended:boolean;onVote:Vote}){
+function PollNotice({poll,serverNow,playerId,suspended,onVote,onOpenChange}:{poll:PollState;serverNow:number;playerId:string;suspended:boolean;onVote:Vote;onOpenChange:(open:boolean)=>void}){
  const now=useWorldClock(serverNow);
  const done=serverNow>=poll.endsAt;
  const waiting=!done&&now>=poll.endsAt;
@@ -108,9 +108,12 @@ function PollNotice({poll,serverNow,playerId,suspended,onVote}:{poll:PollState;s
  const open=override?.done===done?override.open:!done||!seenResult;
  useEffect(()=>{
   const node=dialog.current;
-  if(open&&!suspended&&!node?.open)node?.showModal();
-  if((!open||suspended)&&node?.open)node.close();
- },[open,suspended]);
+  const visible=open&&!suspended;
+  if(visible&&!node?.open)node?.showModal();
+  if(!visible&&node?.open)node.close();
+  onOpenChange(visible);
+  return()=>onOpenChange(false);
+ },[open,suspended,onOpenChange]);
  function dismiss(){
   setOverride({done,open:false});
   setError('');
@@ -179,12 +182,12 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
  </dialog>;
 }
 
-export function WorldNotice({world,playerId,suspended,onVote,onReadMessage}:{world:WorldState;playerId:string;suspended:boolean;onVote:Vote;onReadMessage:(id:string)=>Promise<boolean>}){
+export function WorldNotice({world,playerId,suspended,onVote,onReadMessage,onPollOpenChange}:{world:WorldState;playerId:string;suspended:boolean;onVote:Vote;onReadMessage:(id:string)=>Promise<boolean>;onPollOpenChange:(open:boolean)=>void}){
  const {paused,poll,now,message}=world;
  if(!paused&&!poll&&!message)return null;
  return <section className="world-events" aria-label="Объявления игры">
   {paused&&<p className="world-paused" role="status">Петрашка поставил на паузу игру</p>}
   {message&&<MessageNotice key={message.id} message={message} suspended={suspended} onRead={onReadMessage}/>}
-  {poll&&<PollNotice key={poll.id} poll={poll} serverNow={now} playerId={playerId} suspended={suspended||Boolean(message)} onVote={onVote}/>}
+  {poll&&<PollNotice key={poll.id} poll={poll} serverNow={now} playerId={playerId} suspended={suspended||Boolean(message)} onVote={onVote} onOpenChange={onPollOpenChange}/>}
  </section>;
 }

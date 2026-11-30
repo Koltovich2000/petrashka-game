@@ -2,10 +2,16 @@ import {useId} from 'react';
 
 function WindowView(){
  const sky=useId();
+ const lampGlow=useId();
  return <>
-  <defs><linearGradient id={sky} x2="0" y2="1">
-   <stop stopColor="var(--sky-top)"/><stop offset="1" stopColor="var(--sky-bottom)"/>
-  </linearGradient></defs>
+  <defs>
+   <linearGradient id={sky} x2="0" y2="1">
+    <stop stopColor="var(--sky-top)"/><stop offset="1" stopColor="var(--sky-bottom)"/>
+   </linearGradient>
+   <radialGradient id={lampGlow}>
+    <stop stopColor="#ffd68c" stopOpacity=".86"/><stop offset="1" stopColor="#ed9655" stopOpacity="0"/>
+   </radialGradient>
+  </defs>
   <path d="M8 8H152V123H8Z" fill={`url(#${sky})`}/>
   <path className="window-sun" d="M100 15H113V18H118V23H121V35H118V40H113V43H100V40H95V35H92V23H95V18H100Z" fill="var(--sun-color)"/>
   <path className="window-moon" d="M107 14H115V17H119V21H121V31H117V35H110V32H104V28H101V22H104V18H107Z" fill="#fff0c7"/>
@@ -14,6 +20,13 @@ function WindowView(){
   <path d="M9 97H20V85H29V94H35V76H47V93H57V81H68V99H76V69H82V57H85V69H90V80H99V90H106V76H120V94H130V82H144V99H152V124H9Z" fill="var(--city-far)"/>
   <path d="M10 106H29V98H43V114H49V92H64V104H73V117H84V94H99V111H112V104H124V94H141V108H151V124H10Z" fill="var(--city-near)"/>
   <path className="window-stars" d="M53 99h2v3h-2zm6 7h2v3h-2zm31-6h2v3h-2zm8 12h2v3h-2zm32-12h2v3h-2zm5 8h2v3h-2zm-105-4h2v3h-2z" fill="#ffe08b"/>
+  <g className="window-streetlights">
+   <path d="M40 116h2v7h-2zm81-7h2v14h-2z" fill="#5d4a51"/>
+   <g fill={`url(#${lampGlow})`} shapeRendering="auto">
+    <ellipse cx="40" cy="115" rx="12" ry="9"/><ellipse cx="122" cy="108" rx="13" ry="10"/>
+   </g>
+   <path d="M38 114h4v2h-4zm82-7h4v2h-4z" fill="#fff3c7"/>
+  </g>
  </>;
 }
 

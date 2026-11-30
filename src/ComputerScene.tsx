@@ -33,7 +33,6 @@ export function ComputerScene({elapsed=0,wetness}:{elapsed?:number;wetness:HairW
    </g>)}
    <g className="zombie-pixels" fill="#b8e68a"><path d="M564 251h2v2h-2M568 255h2v2h-2M563 259h2v2h-2"/></g>
    <path d="M537 222h13" stroke="#67d66d" strokeWidth="2"/>
-   <text x="578" y="224" fill="#fff0ba" fontSize="3">{Math.floor(elapsed/1000)%60}</text>
   </g>
   <svg x="395" y="146" width="244" height="291" viewBox="0 0 1148 1370">
    <image href="/assets/computer-profile.webp" width="1148" height="1370" clipPath="url(#computer-body)"/>

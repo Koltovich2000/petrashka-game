@@ -3,26 +3,31 @@ import type {Game} from './game';
 import {dogReclaimPrice} from './dogSchedule';
 import {rubles} from './economy';
 
-export function DogShelterNotice({game,playerKey,suspended}:{game:Game;playerKey:string;suspended:boolean}){
+export function DogShelterNotice({game,playerKey,suspended,surrenderNoticeLastFedAt,onDismissSurrender}:{
+ game:Game;playerKey:string;suspended:boolean;surrenderNoticeLastFedAt:number|null;onDismissSurrender:()=>void;
+}){
  const dialog=useRef<HTMLDialogElement>(null);
  const title=useId();
- const care=game.dogCare;
- const event=!game.dog&&care?.sheltered
-  ?String(care.hungerShelterAt??care.lastFedAt):null;
+ const care=!game.dog&&game.dogCare?.sheltered?game.dogCare:null;
+ const hungerAt=care?.hungerShelterAt;
+ const event=hungerAt===undefined?null:String(hungerAt);
+ const manual=care!==null&&hungerAt===undefined&&care.lastFedAt===surrenderNoticeLastFedAt;
  const receiptKey='petrashka:shelter-notice:'+playerKey;
  const [dismissed,setDismissed]=useState(()=>{
   try{return localStorage.getItem(receiptKey);}
   catch{return null;}
  });
- const visible=event!==null&&event!==dismissed&&!suspended;
+ const visible=!suspended&&(manual||event!==null&&event!==dismissed);
  useEffect(()=>{
   const node=dialog.current;
   if(visible&&!node?.open)node?.showModal();
   if(!visible&&node?.open)node.close();
  },[visible]);
  function close(){
+  if(manual){onDismissSurrender();return;}
+  if(event===null)return;
   setDismissed(event);
-  try{if(event)localStorage.setItem(receiptKey,event);}catch{/* Keep dismissal for this session. */}
+  try{localStorage.setItem(receiptKey,event);}catch{/* Keep dismissal for this session. */}
  }
  return <dialog ref={dialog} className="event-dialog poll-dialog" aria-labelledby={title}
   onCancel={event=>{event.preventDefault();close();}}>

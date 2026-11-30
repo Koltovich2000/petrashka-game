@@ -4,6 +4,7 @@ const controls=[
  '.bottom-nav button',
  '.locations button',
  '.quick-actions button',
+ '.computer-arcade button',
  '.fitting-arrow',
  '.food-arrow',
  '.range-selector button[aria-label="Предыдущее оружие"]',

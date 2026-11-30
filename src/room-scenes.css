@@ -9,9 +9,9 @@
  background:#302349 url('./assets/bare-hallway.webp') center / 100% 100% no-repeat
 }
 .apartment-decor{
- position:absolute;z-index:2;transform:translate(-50%,-100%);pointer-events:none;
- filter:var(--scene-filter)
+ position:absolute;z-index:2;transform:translate(-50%,-100%);pointer-events:none
 }
+.apartment-decor .furniture-art{filter:var(--furniture-filter,var(--scene-filter))}
 .photo-room[data-lighting=night] .apartment-decor[data-decor=hallLamp]::before{
  content:'';position:absolute;inset:17% -135% -25%;pointer-events:none;
  background:radial-gradient(ellipse at 50% 40%,#ffc56c70,transparent 65%)
@@ -152,17 +152,26 @@
  --painted-lamp-x:87%;--painted-lamp-y:41%;--lamp-mask-core:40%;
  --lamp-off-filter:brightness(.5) saturate(.15) sepia(.35) hue-rotate(185deg) saturate(1.6)
 }
-.photo-room[data-location=hall][data-lighting=night]{
- --scene-filter:brightness(.48) saturate(.58);--lamp-light:transparent
+.photo-room:is([data-location=room],[data-location=hall])[data-lighting=night]{
+ --streetlight-wall:#ffc27c36;--streetlight-floor:#ffcb7b68;
+ --furniture-filter:brightness(.86) saturate(.85) sepia(.09)
 }
+.photo-room[data-location=hall][data-lighting=night]{
+ --scene-filter:brightness(.53) saturate(.7);--lamp-light:transparent;
+ --furniture-filter:brightness(.76) saturate(.82) sepia(.12)
+}
+.photo-room[data-location=hall][data-lighting=night] .placed-furniture .furniture-art{filter:var(--furniture-filter)}
 .hall-window{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 .photo-room[data-lighting=sunset] .hall-window{visibility:hidden}
 .window-sun{opacity:var(--sun-visible);translate:0 var(--sun-drop)}
 .window-moon,.window-stars{opacity:var(--moon-visible)}
+.window-streetlights{opacity:var(--moon-visible)}
 .window-clouds{opacity:.72}
 .room-light{
  position:absolute;inset:0;z-index:1;pointer-events:none;
- background:radial-gradient(ellipse at 48% 33%,var(--scene-wash),transparent 68%),
+ background:radial-gradient(ellipse 44% 33% at 51% 49%,var(--streetlight-wall,transparent),transparent),
+ radial-gradient(ellipse 49% 29% at 54% 80%,var(--streetlight-floor,transparent),transparent),
+ radial-gradient(ellipse at 48% 33%,var(--scene-wash),transparent 68%),
  radial-gradient(ellipse at var(--lamp-x,87%) 35%,var(--lamp-light),transparent 37%);
 }
 .photo-room[data-location=bathroom]{
@@ -363,7 +372,6 @@
  touch-action:manipulation
 }
 .modern button.room-speaker:not(.mascot):not(.mini-stats button):active{transform:translate(-50%,-100%)}
-.room-speaker:is(:hover,:focus-visible){outline:2px solid #b395ed;outline-offset:2px}
 .speaker-lights{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .room-speaker[aria-pressed=true] .speaker-woofer{animation:speaker-beat .65s ease-in-out infinite}
 @keyframes speaker-beat{50%{scale:1.07}}
