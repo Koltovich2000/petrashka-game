@@ -14,6 +14,7 @@ import {hospitalQuote} from '../src/hospital.ts';
 import {hospitalCheckoutActive,hospitalPayments} from './hospital-payments.mjs';
 import {hospitalAdsConfig,hospitalAdsStatus,startHospitalAd,cancelHospitalAd,matchesRewardSecret,recordHospitalAd} from './hospital-ads.mjs';
 import {createNotifications} from './notifications.mjs';
+import {roadHopTime} from '../src/crazyRoad.ts';
 
 function history(before,after,at,method='rubles'){
  const h=after.hospital,prev=before.hospital;
@@ -206,6 +207,10 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    try{
     const store=await getStore();
     const command=body.command;
+    if(command.kind==='roadRanking'){
+     if(!Number.isSafeInteger(command.page)||command.page<1)return json(res,400,{error:'invalid_page'});
+     return json(res,200,await store.roadRanking(id,command.page));
+    }
     if(command.kind==='notifications'){
      if(typeof command.enabled!=='boolean')return json(res,400,{error:'invalid_notification_preference'});
      await notifications.preference(id,command.enabled);
@@ -269,7 +274,12 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      }
      needsCharacterName=state.introCompleted&&!registeredName&&!nameKey;
      const events=[...history(previous,settled,at),...history(settled,state,at)];
-     return {state,events,nameKey,details:action?{kind:'edit',changes:changes(fieldsOf(settled),fieldsOf(state))}:undefined};
+     const attempt=settled.roomAction;
+     const distance=command.distance;
+     const roadRecord=command.kind==='computerFinish'&&registeredName&&state.cares>settled.cares
+      &&Number.isSafeInteger(attempt?.runStartedAt)&&Number.isSafeInteger(distance)&&distance>=0
+      &&distance*roadHopTime*1000<=state.updated-attempt.runStartedAt?{distance,at}:undefined;
+     return {state,events,nameKey,roadRecord,details:action?{kind:'edit',changes:changes(fieldsOf(settled),fieldsOf(state))}:undefined};
     },{activeAt:at,action});
     if(!loggedFirstSave){
      loggedFirstSave=true;

@@ -26,6 +26,48 @@ async function appRequest(server,url,body,headers={}){
  return response;
 }
 
+test('road rankings record a completed best, paginate, and include the viewer outside the current page',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-road-ranking-'));
+ const databasePath=join(directory,'game.sqlite');
+ let now=1_700_000_000_000;
+ const botToken='road-ranking-test';
+ const api=createGameApi({botToken,admins:new Set(),databasePath,databaseUrl:'',clock:()=>now});
+ t.after(async()=>{await api.close();await rm(directory,{recursive:true,force:true});});
+ const store=await openGameStore(databasePath);
+ for(let i=1;i<=12;i++){
+  const state={...fresh(now),characterName:'Игрок '+i};
+  await store.change(String(i),()=>({state,nameKey:'игрок '+i,events:[],
+   ...(i<12?{roadRecord:{distance:100-i,at:now}}:{})}));
+ }
+ await store.close();
+ const request=async(command,token=issueGameSession('12',botToken,now))=>{
+  const req={method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+   iterator:async function*(){yield Buffer.from(JSON.stringify({location:'room',command}));}};
+  const result={};
+  await api.handle(req,{setHeader(){},writeHead(code){result.code=code;},end(body){result.body=JSON.parse(body);}});
+  return result;
+ };
+ assert.equal((await request({kind:'roadRanking',page:1},'bad-token')).code,401);
+ assert.equal((await request({kind:'roadRanking',page:0})).code,400);
+ assert.equal((await request({kind:'roadRanking',page:1})).body.own,null);
+ const {body:{state:{roomAction:{id}}}}=await request({kind:'activity',activity:'computer'});
+ await request({kind:'computerStart',id,attempt:1});
+ now+=3000;
+ await request({kind:'computerFinish',id,attempt:1,distance:9});
+ await request({kind:'computerStart',id,attempt:2});
+ now+=3000;
+ await request({kind:'computerFinish',id,attempt:2,distance:2});
+ await request({kind:'computerStart',id,attempt:3});
+ await request({kind:'computerFinish',id,attempt:3,distance:999});
+ const {page,pages,entries,own}=(await request({kind:'roadRanking',page:1})).body;
+ assert.deepEqual([page,pages,entries.length],[1,2,10]);
+ assert.deepEqual(entries[0],{name:'Игрок 1',place:1,distance:99,self:false});
+ assert.deepEqual(own,{name:'Игрок 12',place:12,distance:9,self:true});
+ const second=(await request({kind:'roadRanking',page:2})).body;
+ assert.deepEqual(second.entries.map(row=>row.place),[11,12]);
+ assert.deepEqual(second.entries[1],own);
+});
+
 test('the game API authenticates players, applies server time, and commits billing and sales once',async t=>{
  const directory=await mkdtemp(join(tmpdir(),'petrashka-medical-'));
  t.after(()=>rm(directory,{recursive:true,force:true}));

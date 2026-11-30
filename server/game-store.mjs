@@ -8,6 +8,10 @@ import {notificationStore,notificationTables} from './notification-store.mjs';
 
 const tables=`
  CREATE TABLE IF NOT EXISTS petrashka_players (id TEXT PRIMARY KEY, state TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS petrashka_road_records (
+  player_id TEXT PRIMARY KEY REFERENCES petrashka_players(id),
+  distance BIGINT NOT NULL, achieved_at BIGINT NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS petrashka_medical_history (
   player_id TEXT NOT NULL, event_id TEXT NOT NULL, details TEXT NOT NULL,
   PRIMARY KEY(player_id,event_id)
@@ -18,10 +22,15 @@ const tables=`
   PRIMARY KEY(admin_id,operation_id)
  );${worldTables};${notificationTables}`;
 const indexes=`
+ CREATE INDEX IF NOT EXISTS petrashka_road_records_by_distance ON petrashka_road_records(distance DESC,achieved_at,player_id);
  CREATE INDEX IF NOT EXISTS petrashka_players_last_seen ON petrashka_players(last_seen_at DESC,id);
  CREATE INDEX IF NOT EXISTS petrashka_polls_date ON petrashka_polls(started_at DESC,id DESC);
  CREATE INDEX IF NOT EXISTS petrashka_admin_actions_date ON petrashka_admin_actions(at DESC,admin_id,operation_id)`;
 const pageSize=20;
+const roadPageSize=10;
+const writeRoadRecord=`INSERT INTO petrashka_road_records(player_id,distance,achieved_at) VALUES(?,?,?)
+ ON CONFLICT(player_id) DO UPDATE SET distance=excluded.distance,achieved_at=excluded.achieved_at
+ WHERE excluded.distance>petrashka_road_records.distance`;
 
 const readPlayer='SELECT id, state, display_name, last_seen_at, character_name_key FROM petrashka_players WHERE id=?';
 const writePlayer=`UPDATE petrashka_players SET state=?, last_seen_at=
@@ -71,6 +80,12 @@ function alreadyApplied(action,row,audit){
 function bulkDetails(action,affected,total){
  return {kind:'adjust',...JSON.parse(action.request),affected,total,changes:{}};
 }
+function roadEntry(row,place,self){
+ let name;
+ try{name=parseCharacterName(JSON.parse(row.state).characterName);}catch{/* Allow a malformed legacy name. */}
+ return {name:name??'Петрашка',place,distance:Number(row.distance),self};
+}
+
 function playerQueries(query,change,changeAll,close,world,notifications,fold='LOWER'){
  return {
   change,changeAll,close,world,notifications,
@@ -85,6 +100,23 @@ function playerQueries(query,change,changeAll,close,world,notifications,fold='LO
       THEN excluded.last_seen_at ELSE petrashka_players.last_seen_at END`,[id,displayName,at]);
   },
   async player(id){return (await query(readPlayer,[id]))[0];},
+  async roadRanking(id,page){
+   const [count]=await query('SELECT COUNT(*) AS total FROM petrashka_road_records',[]);
+   const pages=Math.max(1,Math.ceil(Number(count.total)/roadPageSize));
+   page=Math.min(page,pages);
+   const offset=(page-1)*roadPageSize;
+   const [rows,own]=await Promise.all([
+    query(`SELECT r.player_id,r.distance,p.state FROM petrashka_road_records r
+     JOIN petrashka_players p ON p.id=r.player_id
+     ORDER BY r.distance DESC,r.achieved_at,r.player_id LIMIT ? OFFSET ?`,[roadPageSize,offset]),
+    query(`SELECT r.distance,p.state,1+(SELECT COUNT(*) FROM petrashka_road_records a
+      WHERE a.distance>r.distance OR (a.distance=r.distance AND
+       (a.achieved_at<r.achieved_at OR (a.achieved_at=r.achieved_at AND a.player_id<r.player_id)))) AS place
+     FROM petrashka_road_records r JOIN petrashka_players p ON p.id=r.player_id WHERE r.player_id=?`,[id]),
+   ]);
+   return {page,pages,entries:rows.map((row,i)=>roadEntry(row,offset+i+1,row.player_id===id)),
+    own:own[0]?roadEntry(own[0],Number(own[0].place),true):null};
+  },
   async players(search,page,since){
    const like='%'+search.toLowerCase().replace(/[!%_]/g,char=>'!'+char)+'%';
    const match=`id LIKE ? ESCAPE '!' OR ${fold}(display_name) LIKE ? ESCAPE '!'`;
@@ -175,12 +207,13 @@ async function openPostgres(url){
     if(action&&alreadyApplied(action,row,(await run(readAction,action.adminId,action.id)).rows[0])){
      await client.query('COMMIT');return row.state?JSON.parse(row.state):null;
     }
-    const {state,events,details,nameKey}=change(row.state,row.character_name_key);
+    const {state,events,details,nameKey,roadRecord}=change(row.state,row.character_name_key);
     if(nameKey){
      try{await run(claimCharacterName,nameKey,id);}
      catch(error){if(error.code==='23505'&&error.constraint===nameIndex)throw nameConflict();throw error;}
     }
     await run(writePlayer,JSON.stringify(state),activeAt,activeAt,id);
+    if(roadRecord)await run(writeRoadRecord,id,roadRecord.distance,roadRecord.at);
     for(const {key,...event} of events)await run(logMedical,id,key,JSON.stringify(event));
     if(action)await run(logAction,action.adminId,action.id,id,action.at,action.request,JSON.stringify(details));
     await client.query('COMMIT');
@@ -234,6 +267,7 @@ export async function openGameStore(path,url){
  const read=db.prepare(readPlayer),add=db.prepare(addPlayer),write=db.prepare(writePlayer),log=db.prepare(logMedical);
  const audit=db.prepare(readAction),logAdmin=db.prepare(logAction);
  const claimName=db.prepare(claimCharacterName);
+ const saveRoadRecord=db.prepare(writeRoadRecord);
  db.function('petrashka_fold',{deterministic:true},value=>value.toLowerCase());
 
  const query=(sql,args)=>db.prepare(sql).all(...args);
@@ -261,12 +295,13 @@ export async function openGameStore(path,url){
    if(action&&alreadyApplied(action,row,audit.get(action.adminId,action.id))){
     db.exec('COMMIT');return row.state?JSON.parse(row.state):null;
    }
-   const {state,events,details,nameKey}=change(row.state,row.character_name_key);
+   const {state,events,details,nameKey,roadRecord}=change(row.state,row.character_name_key);
    if(nameKey){
     try{claimName.run(nameKey,id);}
     catch(error){if(error.errcode===2067)throw nameConflict();throw error;}
    }
    write.run(JSON.stringify(state),activeAt,activeAt,id);
+   if(roadRecord)saveRoadRecord.run(id,roadRecord.distance,roadRecord.at);
    for(const {key,...event} of events)log.run(id,key,JSON.stringify(event));
    if(action)logAdmin.run(action.adminId,action.id,id,action.at,action.request,JSON.stringify(details));
    db.exec('COMMIT');
