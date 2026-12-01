@@ -403,12 +403,6 @@
 .pastel-ui .admin-header {background:#654780;border-color:#a983c2}
 .pastel-ui .arcade-ranking-row {background:#634283}
 .pastel-ui .arcade-ranking-row[data-self] {background:#79518c}
-.pastel-ui .arcade-hud :is(h1,.arcade-record,.arcade-score) {
- background:linear-gradient(#8055a6,#4a326b);
- border-color:#d7a8f4;
- box-shadow:inset 0 1px #f4d0ff8c,0 3px #302444;
-}
-
 @media(max-height:490px) {
  .pastel-ui {--nav-bar:47px}
 }

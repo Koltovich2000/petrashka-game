@@ -11,6 +11,9 @@ import {createGiftStore, giftCatalog} from './gifts-store.mjs';
 import {maxGiftWishLength} from '../src/giftWish.ts';
 import {createAdminApi} from './admin-api.mjs';
 import {issueGameSession} from './game-session.mjs';
+import {createAppServer} from './index.mjs';
+import {openGameStore} from './game-store.mjs';
+import {fresh} from '../src/game.ts';
 
 const botToken = 'gift-test-bot';
 const webhookSecret = 'test_secret_123456789012345678901234567890';
@@ -44,10 +47,12 @@ async function request(api, address, body, headers = {}) {
 
 test('publishes a gift only after verified Telegram payment, with idempotency and anonymous display', async t => {
  const calls = [];
+ let answerDirectly = false;
  const api = createGiftsApi({
   botToken, webhookSecret, databasePath:':memory:', databaseUrl:'',
-  botApi(method,data) {
-   calls.push({method,data});
+  botApi(method,data,timeout) {
+   calls.push({method,data,timeout});
+   if (method === 'answerPreCheckoutQuery') return answerDirectly;
    return 'https://t.me/\u0024gift_invoice';
   },
  });
@@ -83,8 +88,14 @@ test('publishes a gift only after verified Telegram payment, with idempotency an
  assert.equal((await update(checkout(id,'checkout-1',{from:secondPlayer}))).body.ok,false);
  const reserved = await update(checkout(id,'checkout-1'));
  assert.deepEqual(reserved.body,{method:'answerPreCheckoutQuery',pre_checkout_query_id:'checkout-1',ok:true});
- assert.equal((await update(checkout(id,'checkout-1'))).body.ok,true);
- assert.equal((await update(checkout(id,'checkout-2'))).body.ok,false);
+ answerDirectly = true;
+ assert.deepEqual((await update(checkout(id,'checkout-1'))).body,{ok:true});
+ assert.deepEqual(calls.at(-1),{
+  method:'answerPreCheckoutQuery',data:{pre_checkout_query_id:'checkout-1',ok:true},timeout:2500,
+ });
+ assert.equal((await update(checkout(id,'checkout-2'))).status,200);
+ assert.equal(calls.at(-1).data.ok,false);
+ assert.ok(calls.at(-1).data.error_message);
  assert.equal((await status(id)).body.status,'pending');
  assert.equal((await status(id,secondPlayer)).status,404);
  assert.equal((await wall()).total,0);
@@ -118,6 +129,53 @@ test('publishes a gift only after verified Telegram payment, with idempotency an
  const expandedInvoice = await request(api,'/api/gifts/invoice',{initData:sign(spender),giftId:expandedGift.id,price:1});
  assert.equal(expandedInvoice.status,200);
  assert.deepEqual(calls.at(-1).data.prices,[{label:expandedGift.name,amount:expandedGift.price}]);
+});
+
+test('confirmed gifts queue one thank-you per player and keep anonymous senders private', async t => {
+ const directory = await mkdtemp(join(tmpdir(),'petrashka-gift-notice-'));
+ const databasePath = join(directory,'game.sqlite');
+ const server = createAppServer({
+  botToken, adminIds:'', game:{databasePath,databaseUrl:''},
+  gifts:{webhookSecret,databasePath:':memory:',databaseUrl:'',botApi:()=>'https://t.me/$gift'},
+ });
+ t.after(async()=>{server.emit('close');await rm(directory,{force:true,recursive:true});});
+ const store = await openGameStore(databasePath);
+ await store.change(String(spender.id),()=>({state:{...fresh(),characterName:'Рыжик'},events:[]}));
+ await store.rememberProfile(String(secondPlayer.id),secondPlayer.first_name,Date.now());
+ await store.close();
+ const api = {handle(req,res,_path,params){
+  req.url = _path+'?'+params;
+  return server.listeners('request')[0](req,{...res,setHeader(){}});
+ }};
+ const update = body=>request(api,webhook,body,{'x-telegram-bot-api-secret-token':webhookSecret});
+ const game = async (player,command={kind:'sync'})=>{
+  const {status,body}=await request(api,'/api/game',{location:'room',command},{
+   'content-type':'application/json',authorization:'Bearer '+issueGameSession(String(player.id),botToken),
+  });
+  assert.equal(status,200);
+  return body.world.message;
+ };
+
+ const ids = [];
+ for (const anonymous of [false,true]) {
+  const {body:{id}}=await request(api,'/api/gifts/invoice',{initData:sign(spender),giftId:shawarma.id,anonymous});
+  ids.push(id);
+  const payment={from:spender,invoice_payload:id,total_amount:shawarma.price,currency:'XTR'};
+  assert.equal((await update({pre_checkout_query:{...payment,id:'query-'+id}})).body.ok,true);
+  if (!anonymous) assert.equal(await game(secondPlayer),undefined);
+  const confirmed={message:{from:spender,successful_payment:{...payment,telegram_payment_charge_id:'charge-'+id}}};
+  const results=await Promise.all([update(confirmed),update(confirmed)]);
+  assert.deepEqual(results.map(result=>result.status),[200,200]);
+ }
+ for (const player of [spender,secondPlayer]) {
+  const first=await game(player);
+  assert.equal(first.id,ids[0]);
+  assert.equal(first.text,'Спасибо, Рыжик, за «Шаурма XXL»! Петрашка целует в лобик.');
+  const second=await game(player,{kind:'readMessage',id:first.id});
+  assert.equal(second.id,ids[1]);
+  assert.equal(second.text,'Спасибо, Аноним, за «Шаурма XXL»! Петрашка целует в лобик.');
+  assert.equal(await game(player,{kind:'readMessage',id:second.id}),undefined);
+ }
 });
 
 async function checkRanking(open, t) {

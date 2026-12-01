@@ -116,6 +116,7 @@ export async function createGiftStore(path, databaseUrl) {
     AND (status = 'checkout' OR (status = 'paid' AND charge_id = ?))
  `);
  const visible = "status = 'paid' AND removed = 0";
+ const publishedGift = db.prepare(`SELECT id, name, sender_id, sender_name, anonymous FROM ${table} WHERE id = ? AND ${visible}`);
  const byPrice = 'price DESC, paid_at ASC, paid_order ASC';
  const byStand = 'sort_slot, stand_position, paid_order';
  const rank = `
@@ -204,6 +205,11 @@ export async function createGiftStore(path, databaseUrl) {
   async paymentStatus(id, payer) {
    const row = await lookup.get(id);
    return row?.sender_id === payer ? (row.status === 'checkout' ? 'pending' : row.status) : null;
+  },
+  async giftAnnouncement(id) {
+   const row = await publishedGift.get(id);
+   if (!row) return null;
+   return {id:row.id,name:row.name,sender:row.anonymous?'Аноним':row.sender_name,senderId:row.anonymous?null:row.sender_id};
   },
   async moderate(id,command) {
    let result;

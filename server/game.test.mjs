@@ -382,6 +382,7 @@ test('admin directory upgrades existing profiles and applies only authorized, id
  const edited=await request('/api/admin/players/333',token('111'),edit);
  assert.equal(edited.data.player.values.health,85);
  assert.equal(edited.data.player.values.hygiene,110);
+ assert.equal(edited.data.player.limits.hygiene,110);
  assert.equal(edited.data.player.values.mood,59);
  assert.equal(edited.data.player.values.xp,300);
 
@@ -405,21 +406,32 @@ test('admin directory upgrades existing profiles and applies only authorized, id
  assert.equal(gift.data.player.balance,1000);
  const bulk={operationId:randomUUID(),fields:['mood','hygiene'],delta:-65};
  const adjust=(body,admin='111')=>request('/api/admin/players/adjust',token(admin),body);
+ const limits=async()=>(await request('/api/admin/players/stat-limits',token('111'))).data;
+ assert.deepEqual((await limits()).hygiene,{min:100,max:110});
  assert.equal((await adjust(bulk,'222')).status,403);
  assert.equal((await adjust({...bulk,fields:['balance']})).status,400);
  const result=await Promise.all([adjust(bulk),adjust(bulk)]);
  assert.ok(result.every(reply=>reply.data.total===4&&reply.data.affected===4));
  assert.equal((await adjust({...bulk,delta:-1})).status,409);
  const card=(await request('/api/admin/players/333',token('111'))).data.player;
- assert.equal(card.values.mood,0);
+ assert.equal(card.values.mood,35);
+ assert.equal(card.limits.mood,35);
  assert.equal(card.values.hygiene,45);
+ assert.equal(card.limits.hygiene,45);
  assert.equal(card.balance,1200);
+ assert.deepEqual((await limits()).hygiene,{min:35,max:45});
+ const beforeRaise=card.values.energy;
  const raised=await adjust({operationId:randomUUID(),fields:['energy'],delta:40});
  assert.equal(raised.data.affected,4);
+ assert.equal(raised.data.target,'limit');
+ const afterRaise=(await request('/api/admin/players/333',token('111'))).data.player;
+ assert.equal(afterRaise.limits.energy,140);
+ assert.equal(afterRaise.values.energy,beforeRaise);
  const afterIntro=await request('/api/game',newcomer.data.user.gameToken,{location:'room',command:{kind:'intro'}});
  assert.equal(afterIntro.data.state.economy.balance,1000);
  assert.equal(afterIntro.data.state.hygiene,35);
- assert.equal(afterIntro.data.state.energy,140);
+ assert.equal(afterIntro.data.state.energy,85);
+ assert.equal(afterIntro.data.state.statLimits.energy,140);
  const audit=(await request('/api/admin/journal',token('111'))).data.entries;
  assert.equal(audit.filter(row=>row.kind==='adjust').length,2);
 });
@@ -633,7 +645,7 @@ test('character names are unique in concurrent requests and legacy conflicts kee
 });
 
 
-test('admin zero health bypasses hospital protection through player edit and bulk adjustment',async t=>{
+test('direct zero health bypasses protection, while bulk limits preserve a positive health maximum',async t=>{
  const directory=await mkdtemp(join(tmpdir(),'petrashka-zero-health-'));
  const databasePath=join(directory,'game.sqlite'),now=Date.now();
  const api=createGameApi({botToken:'test-token',admins:new Set(['111']),databasePath,databaseUrl:'',clock:()=>now});
@@ -645,7 +657,9 @@ test('admin zero health bypasses hospital protection through player edit and bul
  assert.equal(edit.values.health,0);assert.equal(edit.hospitalized,true);
  await api.adjustPlayers('111',randomUUID(),{delta:-100,fields:['health']});
  const player=await api.player('333');
- assert.equal(player.values.health,0);assert.equal(player.hospitalized,true);
+ assert.equal(player.values.health,1);assert.equal(player.limits.health,1);assert.equal(player.hospitalized,false);
+ const hospitalized=await api.player('222');
+ assert.equal(hospitalized.values.health,0);assert.equal(hospitalized.limits.health,1);assert.equal(hospitalized.hospitalized,true);
 });
 
 test('admin broadcast is authorized and polls support twelve distinct choices',async t=>{

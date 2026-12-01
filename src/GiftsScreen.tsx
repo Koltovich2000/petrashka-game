@@ -32,6 +32,7 @@ export function GiftsScreen({active}:{active:boolean}) {
  const [wish,setWish] = useState('');
  const [paying,setPaying] = useState(false);
  const paymentInProgress = useRef(false);
+ const [pendingInvoice,setPendingInvoice] = useState<string|null>(null);
  const [notice,setNotice] = useState('');
  const dialog = useRef<HTMLDialogElement>(null);
  const catalogRequest = useRef<AbortController|null>(null);
@@ -115,6 +116,35 @@ export function GiftsScreen({active}:{active:boolean}) {
   }
  }
 
+ async function checkPayment(id:string, attempts:number) {
+  setNotice('Проверяем подтверждение Telegram…');
+  for (let attempt = 0; attempt < attempts; attempt++) {
+   const payment = await starPaymentRequest<{status:string}>('/api/gifts/status',{id});
+   if (payment.status === 'paid' || payment.status === 'refunded') {
+    setPendingInvoice(null);
+    setNotice(payment.status === 'paid' ? 'Подарок появился на стенде.' : 'Платёж возвращён.');
+    setRefresh(value => value + 1);
+    return;
+   }
+   if (attempt + 1 < attempts) await new Promise<void>(done => window.setTimeout(done,1500));
+  }
+  setNotice('Telegram пока не подтвердил оплату. Если звёзды списались, проверьте статус этого платежа.');
+ }
+
+ async function recheckPayment() {
+  if (!pendingInvoice || paymentInProgress.current) return;
+  paymentInProgress.current = true;
+  setPaying(true);
+  try {
+   await checkPayment(pendingInvoice,1);
+  } catch (error) {
+   setNotice(error instanceof Error ? error.message : 'Не удалось проверить платёж.');
+  } finally {
+   setPaying(false);
+   paymentInProgress.current = false;
+  }
+ }
+
  async function pay(gift:GiftItem) {
   if (paymentInProgress.current || !catalog?.paymentsEnabled || !starPaymentsAvailable()) return;
   paymentInProgress.current = true;
@@ -128,17 +158,8 @@ export function GiftsScreen({active}:{active:boolean}) {
     return;
    }
    setModal(null);
-   setNotice('Ждём подтверждение платежа от Telegram…');
-   for (let attempt = 0; attempt < 8; attempt++) {
-    const payment = await starPaymentRequest<{status:string}>('/api/gifts/status',{id});
-    if (payment.status === 'paid' || payment.status === 'refunded') {
-     setNotice(payment.status === 'paid' ? 'Подарок появился на стенде.' : 'Платёж возвращён.');
-     setRefresh(value => value + 1);
-     return;
-    }
-    if (attempt < 7) await new Promise<void>(done => window.setTimeout(done,1500));
-   }
-   setNotice('Подарок появится автоматически после подтверждения платежа.');
+   setPendingInvoice(id);
+   await checkPayment(id,status === 'unconfirmed' ? 1 : 8);
   } catch (error) {
    setNotice(error instanceof Error ? error.message : 'Не удалось открыть оплату.');
   } finally {
@@ -155,7 +176,10 @@ export function GiftsScreen({active}:{active:boolean}) {
    <h1 id="gifts-title"><PastelIcon name="gifts"/>Подарки</h1>
    <button type="button" className="gold-button gifts-send" onClick={openCatalog} disabled={paying}><PastelIcon name="gifts"/>Подарить</button>
   </div>
-  {!modal && notice && <p className="gifts-notice" role="status">{notice}</p>}
+  {!modal && (notice || pendingInvoice) && <div className="gifts-notice">
+   {notice && <span role="status">{notice}</span>}
+   {pendingInvoice && <button type="button" disabled={paying} onClick={() => void recheckPayment()}>Проверить оплату</button>}
+  </div>}
   {wallError && <p className="gifts-notice" role="status">Стенд временно недоступен. <button type="button" onClick={() => setRefresh(value => value + 1)}>Обновить</button></p>}
   <div className="gifts-wall" aria-label="Общий стенд подарков" aria-busy={(!wall || changingPage) && !wallError}>
    <div className="gifts-shelves">

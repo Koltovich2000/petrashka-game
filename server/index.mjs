@@ -30,7 +30,7 @@ export function createAppServer({
 } = {}) {
  const admins = new Set(adminIds.split(',').map(id => id.trim()).filter(id => /^[1-9]\d*$/.test(id)));
  const game = createGameApi({botToken,admins,...gameOptions});
- const gifts = createGiftsApi({botToken,...giftOptions,hospital:game.hospitalPayments,notifications:game.notifications});
+ const gifts = createGiftsApi({botToken,...giftOptions,hospital:game.hospitalPayments,notifications:game.notifications,announceGift:game.announceGift});
  const admin = createAdminApi({botToken,admins,game,gifts});
  const server = createServer(async (req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff');

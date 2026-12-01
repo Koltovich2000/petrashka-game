@@ -108,18 +108,24 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
   <RoadStage key={run?.attempt??'preview'} road={run?.road??preview} art={art} look={look}
    active={Boolean(run)&&!blocked&&!waiting&&!rankingOpen} onDistance={setDistance} onImpact={pauseMusicAfterImpact} onCrash={crash}/>
   <header className="arcade-hud">
-   <button type="button" className="arcade-exit" disabled={waiting||blocked}
-    onClick={()=>void request(onClose,'Не удалось выйти. Попробуй ещё раз.')} aria-label="Выйти в комнату">✕</button>
-   <h1 id="arcade-title">Безумная дорога</h1>
-   <div className="arcade-record-area">
-    <div className="arcade-record"><span><GameIcon name="crown"/>Рекорд</span><strong>{best}</strong></div>
-    <button type="button" className="arcade-ranking-button" disabled={blocked} onClick={()=>setRankingOpen(true)}>Рейтинг</button>
+   <div className="arcade-banner">
+    <div className="arcade-banner-leaves" aria-hidden="true"/>
+    <div className="arcade-garland" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>
+    <div className="arcade-banner-stars" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span></div>
+    <div className="arcade-banner-row">
+     <button type="button" className="arcade-exit" disabled={waiting||blocked}
+      onClick={()=>void request(onClose,'Не удалось выйти. Попробуй ещё раз.')} aria-label="Выйти в комнату">✕</button>
+     <h1 id="arcade-title">Безумная дорога</h1>
+     <div className="arcade-record"><span><GameIcon name="crown"/>Рекорд</span><strong>{best}</strong></div>
+     <button type="button" className="arcade-ranking-button" aria-label="Рейтинг" title="Рейтинг"
+      disabled={blocked} onClick={()=>setRankingOpen(true)}>•••</button>
+    </div>
    </div>
    <div className="arcade-score"><span>Полосы</span><strong>{distance}</strong></div>
   </header>
   {(!run||run.crash||message)&&<div className="arcade-actions">
    {!run&&<>
-    <p>Коснись справа, чтобы прыгнуть вперёд, или слева, чтобы прыгнуть назад.</p>
+    <p>Прыгай стрелками или нажимай на левую и правую половины дороги.</p>
     {session.running
      ?<button type="button" disabled={waiting||blocked} onClick={()=>void submit('computerAbort',session.attempt)}>Закрыть прошлую попытку</button>
      :<button type="button" className="gold-button" disabled={!canStart} onClick={()=>void start()}>{waiting?'Запускаем…':<>Играть · {attemptCost}</>}</button>}
@@ -256,8 +262,12 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
     <RoadAvatar {...look} state={hit?'pain':'happy'} viewBox="17 -6 66 110"/>
    </span>
    <div className="arcade-input">
-    <button type="button" disabled={hit||!active} aria-label="Прыгнуть назад" onClick={()=>hopRoad(road,-1)}/>
-    <button type="button" ref={forward} disabled={hit||!active} aria-label="Прыгнуть вперёд" onClick={()=>hopRoad(road,1)}/>
+    <button type="button" disabled={hit||!active} aria-label="Прыгнуть назад" onClick={()=>hopRoad(road,-1)}>
+     <span className="arcade-direction" aria-hidden="true">←</span>
+    </button>
+    <button type="button" ref={forward} disabled={hit||!active} aria-label="Прыгнуть вперёд" onClick={()=>hopRoad(road,1)}>
+     <span className="arcade-direction" aria-hidden="true">→</span>
+    </button>
    </div>
   </div>
 }

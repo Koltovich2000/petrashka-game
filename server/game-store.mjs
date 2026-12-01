@@ -78,7 +78,7 @@ function alreadyApplied(action,row,audit){
 }
 
 function bulkDetails(action,affected,total){
- return {kind:'adjust',...JSON.parse(action.request),affected,total,changes:{}};
+ return {kind:'adjust',target:'limit',...JSON.parse(action.request),affected,total,changes:{}};
 }
 function roadEntry(row,place,self){
  let name;
@@ -86,7 +86,7 @@ function roadEntry(row,place,self){
  return {name:name??'Петрашка',place,distance:Number(row.distance),self};
 }
 
-function playerQueries(query,change,changeAll,close,world,notifications,fold='LOWER'){
+function playerQueries(query,change,changeAll,close,world,notifications,sqlite=false){
  return {
   change,changeAll,close,world,notifications,
   async savedPlayerCount(){
@@ -100,6 +100,11 @@ function playerQueries(query,change,changeAll,close,world,notifications,fold='LO
       THEN excluded.last_seen_at ELSE petrashka_players.last_seen_at END`,[id,displayName,at]);
   },
   async player(id){return (await query(readPlayer,[id]))[0];},
+  async statLimitConfigs(){
+   const extract=sqlite?"CASE WHEN json_valid(state) THEN state -> '$.statLimits' END"
+    :"CAST(CAST(NULLIF(state, '') AS jsonb) -> 'statLimits' AS TEXT)";
+   return query(`SELECT DISTINCT ${extract} AS limits FROM petrashka_players`,[]);
+  },
   async roadRanking(id,page){
    const [count]=await query('SELECT COUNT(*) AS total FROM petrashka_road_records',[]);
    const pages=Math.max(1,Math.ceil(Number(count.total)/roadPageSize));
@@ -119,7 +124,7 @@ function playerQueries(query,change,changeAll,close,world,notifications,fold='LO
   },
   async players(search,page,since){
    const like='%'+search.toLowerCase().replace(/[!%_]/g,char=>'!'+char)+'%';
-   const match=`id LIKE ? ESCAPE '!' OR ${fold}(display_name) LIKE ? ESCAPE '!'`;
+   const match=`id LIKE ? ESCAPE '!' OR ${sqlite?'petrashka_fold':'LOWER'}(display_name) LIKE ? ESCAPE '!'`;
    const [summary,matching]=await Promise.all([
     query('SELECT COUNT(*) AS total, SUM(CASE WHEN last_seen_at>=? THEN 1 ELSE 0 END) AS active FROM petrashka_players',[since]),
     query(`SELECT COUNT(*) AS matches FROM petrashka_players WHERE ${match}`,[like,like]),
@@ -328,5 +333,5 @@ export async function openGameStore(path,url){
    db.exec('COMMIT');
    return result;
   }catch(error){db.exec('ROLLBACK');throw error;}
- },()=>db.close(),world,notifications,'petrashka_fold');
+ },()=>db.close(),world,notifications,true);
 }

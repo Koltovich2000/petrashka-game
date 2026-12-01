@@ -7,6 +7,8 @@ import {isHospitalInvoice} from './hospital-payments.mjs';
 
 const giftPrefix = 'gift:';
 const maxBody = 32_768;
+const checkoutValidationTimeout = 5_000;
+const checkoutAnswerTimeout = 2_500;
 
 async function readJson(req) {
  let length = 0;
@@ -39,14 +41,15 @@ function reply(res, status, data) {
 }
 
 function createBotApi(botToken) {
- return async (method, parameters) => {
+ return async (method, parameters, timeout = 7_000) => {
   const response = await fetch('https://api.telegram.org/bot' + botToken + '/' + method, {
    method:'POST', headers:{'Content-Type':'application/json'},
-   body:JSON.stringify(parameters), signal:AbortSignal.timeout(7000),
+   body:JSON.stringify(parameters), signal:AbortSignal.timeout(timeout),
   });
   const data = await response.json();
   if (!response.ok || data.ok !== true) {
    const error = new Error('Telegram Bot API failed: ' + method);
+   if (Number.isSafeInteger(data.error_code)) error.telegramCode = data.error_code;
    if (method === 'refundStarPayment' && typeof data.description === 'string') {
     error.alreadyRefunded = /charge_already_refunded|already (?:been )?refunded/i.test(data.description);
    }
@@ -54,6 +57,20 @@ function createBotApi(botToken) {
   }
   return data.result;
  };
+}
+
+async function validateCheckout(validate) {
+ let timer;
+ try {
+  return await Promise.race([
+   validate(),
+   new Promise((_,reject) => {
+    timer = setTimeout(() => reject(new Error('Checkout validation timed out')), checkoutValidationTimeout);
+   }),
+  ]);
+ } finally {
+  clearTimeout(timer);
+ }
 }
 
 export function createGiftsApi({
@@ -65,6 +82,7 @@ export function createGiftsApi({
  botApi = createBotApi(botToken),
  hospital,
  notifications,
+ announceGift,
 } = {}) {
  const webhookEnabled = Boolean(botToken && /^[A-Za-z0-9_-]{32,256}$/.test(webhookSecret));
  const paymentsEnabled = Boolean(webhookEnabled && (databaseUrl || databasePath));
@@ -75,19 +93,41 @@ export function createGiftsApi({
   throw error;
  });
 
+ async function answerGiftCheckout(checkout) {
+  const answer = {pre_checkout_query_id:checkout.id,ok:false};
+  if (!paymentsEnabled) {
+   answer.error_message = 'Оплата подарков временно недоступна.';
+  } else {
+   try {
+    answer.ok = await validateCheckout(async () => (await store()).checkout(
+     checkout.invoice_payload,String(checkout.from?.id),checkout.total_amount,checkout.currency,checkout.id,
+    ));
+    if (!answer.ok) answer.error_message = 'Счёт недействителен. Откройте «Подарки» и оформите новый.';
+   } catch (error) {
+    console.warn('Gift checkout validation failed:',error.code ?? error.name);
+    answer.error_message = 'Не удалось проверить счёт. Откройте «Подарки» и попробуйте ещё раз.';
+   }
+  }
+  try {
+   if (await botApi('answerPreCheckoutQuery',answer,checkoutAnswerTimeout) === true) return {ok:true};
+  } catch (error) {
+   console.warn('Telegram gift checkout answer failed:',error.telegramCode ?? error.code ?? error.name);
+  }
+  // Telegram can also execute this answer directly from the webhook response.
+  return {method:'answerPreCheckoutQuery',...answer};
+ }
+
  async function telegramUpdate(update) {
-  if(notifications)await notifications.telegramUpdate(update);
   const checkout = update?.pre_checkout_query;
+  if (typeof checkout?.id === 'string' && checkout.id &&
+      typeof checkout.invoice_payload === 'string' && checkout.invoice_payload.startsWith(giftPrefix)) {
+   return answerGiftCheckout(checkout);
+  }
+  if(notifications)await notifications.telegramUpdate(update);
   if (hospitalPaymentsEnabled && isHospitalInvoice(checkout?.invoice_payload)) {
    const valid = await hospital.checkout(checkout);
    return valid ? {method:'answerPreCheckoutQuery', pre_checkout_query_id:checkout.id, ok:true}
     : {method:'answerPreCheckoutQuery', pre_checkout_query_id:checkout.id, ok:false, error_message:'Счёт за выписку недействителен. Откройте больницу в игре и проверьте состояние оплаты.'};
-  }
-  if (paymentsEnabled && typeof checkout?.invoice_payload === 'string' && checkout.invoice_payload.startsWith(giftPrefix)) {
-   const valid = await (await store()).checkout(checkout.invoice_payload, String(checkout.from?.id), checkout.total_amount, checkout.currency, checkout.id);
-   // Returning a Bot API call from the webhook answers within Telegram's deadline.
-   return valid ? {method:'answerPreCheckoutQuery', pre_checkout_query_id:checkout.id, ok:true}
-    : {method:'answerPreCheckoutQuery', pre_checkout_query_id:checkout.id, ok:false, error_message:'Счёт недействителен. Откройте «Подарки» и оформите новый.'};
   }
   const message = update?.message;
   const payment = message?.successful_payment;
@@ -104,10 +144,15 @@ export function createGiftsApi({
    }
   }
   if (paymentsEnabled && typeof payment?.invoice_payload === 'string' && payment.invoice_payload.startsWith(giftPrefix)) {
+   const gifts = await store();
    const date = Number.isSafeInteger(message.date) && message.date > 0 ? message.date * 1000 : Date.now();
-   if (!await (await store()).complete(payment.invoice_payload, String(message.from?.id), payment.total_amount, payment.currency, payment.telegram_payment_charge_id, date)) {
+   if (!await gifts.complete(payment.invoice_payload, String(message.from?.id), payment.total_amount, payment.currency, payment.telegram_payment_charge_id, date)) {
     // Keep the update retryable and log neither the profile nor the charge.
     throw new Error('Could not reconcile a successful gift payment');
+   }
+   if (announceGift) {
+    const gift = await gifts.giftAnnouncement(payment.invoice_payload);
+    if (gift) await announceGift(gift);
    }
   }
   const refund = message?.refunded_payment;

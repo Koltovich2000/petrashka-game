@@ -97,6 +97,7 @@
 .gifts-pages span{min-width:63px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
 .gifts-notice{max-width:610px;margin:8px auto;color:#fff0c9}
 .gifts-notice button{padding:5px 8px}
+.gifts-notice span+button{margin-inline-start:.55em}
 .gifts-dialog{
  width:min(465px,calc(100% - 24px));max-height:calc(100dvh - 30px - var(--app-safe-top) - var(--app-safe-bottom));
  border:1.5px solid #8274b2;border-radius:18px;background:linear-gradient(#292d50,#1e223d);color:#faf2ff;

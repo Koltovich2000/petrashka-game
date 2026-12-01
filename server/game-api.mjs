@@ -1,12 +1,12 @@
 import {renameAdsStatus,startRenameAd,cancelRenameAd,recordRenameAd} from './rename-ads.mjs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {advance,beginIntro,parseSave,setAdminStat} from '../src/game.ts';
+import {advance,beginIntro,minimumStatLimit,parseSave,setAdminStat,setStatLimit,statLimit} from '../src/game.ts';
 import {isLocation} from '../src/activities.ts';
 import {runGameCommand,settleGame} from '../src/gameCommands.ts';
 import {gameSessionId} from './game-session.mjs';
 import {openGameStore} from './game-store.mjs';
-import {adminLabels} from '../src/adminTypes.ts';
+import {adminLabels,statKeys} from '../src/adminTypes.ts';
 import {playerLevel} from '../src/economy.ts';
 import {gameTime,pollLimits} from '../src/world.ts';
 import {characterNameKey,parseCharacterName} from '../src/characterName.ts';
@@ -42,7 +42,9 @@ const readState=(raw,at)=>{
 };
 const summarize=(row,state)=>({id:row.id,name:row.display_name,lastSeen:Number(row.last_seen_at),
  level:playerLevel(state.economy.xp),balance:state.economy.balance});
-const describe=(row,state)=>({...summarize(row,state),values:fieldsOf(state),introCompleted:state.introCompleted,hospitalized:Boolean(state.hospital)});
+const describe=(row,state)=>({...summarize(row,state),values:fieldsOf(state),
+ limits:Object.fromEntries(statKeys.map(field=>[field,statLimit(state,field)])),
+ introCompleted:state.introCompleted,hospitalized:Boolean(state.hospital)});
 function conflict(code){return Object.assign(new Error(code),{status:409,code});}
 
 export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_PATH?.trim()||resolve('data/game.sqlite'),
@@ -76,6 +78,14 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
  return {
   notifications,
   hospitalPayments:hospitalPayments(changeHospitalState),
+  async announceGift({id,name,sender,senderId}){
+   const store=await getStore();
+   const player=senderId?await store.player(senderId):undefined;
+   const characterName=player?.state&&parseCharacterName(JSON.parse(player.state).characterName);
+   const text=`Спасибо, ${characterName||sender}, за «${name}»! Петрашка целует в лобик.`;
+   // The gift ID stays the same when Telegram retries payment confirmation.
+   await store.world.createMessage('gift',id,text,clock);
+  },
   async hospitalAdReward(req,res,params){
    if(req.method!=='GET'){res.setHeader('Allow','GET');return json(res,405,{error:'method_not_allowed'});}
    if(!botToken||!ads)return json(res,503,{error:'ads_unavailable'});
@@ -137,6 +147,20 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    return row?describe(row,settleGame(readState(row.state,gameAt),gameAt,pauses,now)):null;
   },
   async journal(page){return (await getStore()).journal(page);},
+  async statLimitRanges(){
+   const configs=await (await getStore()).statLimitConfigs();
+   const ranges={};
+   for(const {limits} of configs){
+    const state={statLimits:limits===null?undefined:JSON.parse(limits)};
+    for(const field of statKeys){
+     const value=statLimit(state,field);
+     const range=ranges[field]??={min:value,max:value};
+     range.min=Math.min(range.min,value);
+     range.max=Math.max(range.max,value);
+    }
+   }
+   return ranges;
+  },
   async adjustPlayers(adminId,id,request){
    const store=await getStore();
    const {now:at,pauses}=await store.world.snapshot(clock);
@@ -146,14 +170,17 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     const previous=readState(raw,gameAt);
     const settled=settleGame(previous,gameAt,pauses,at);
     const next={...settled};
+    let changed=false;
     for(const field of request.fields){
-     if(field==='health'&&next.hospital)continue;
-     const value=Math.max(0,next[field]+request.delta);
-     if(value>Number.MAX_SAFE_INTEGER)throw conflict('stat_limit');
-     if(value!==next[field])setAdminStat(next,field,value);
+     const before=statLimit(next,field);
+     const limit=Math.max(minimumStatLimit,before+request.delta);
+     if(!Number.isSafeInteger(limit))throw conflict('stat_limit');
+     if(limit===before)continue;
+     setStatLimit(next,field,limit);
+     changed=true;
     }
     const state=advance(next,gameAt,true);
-    return {state,changed:request.fields.some(field=>settled[field]!==state[field]),
+    return {state,changed,
      events:[...history(previous,settled,at),...history(settled,state,at)]};
    });
   },
@@ -216,7 +243,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      await notifications.preference(id,command.enabled);
     }
     if(command.kind==='readMessage'){
-     if(typeof command.id!=='string'||!/^[-a-zA-Z0-9]{36}$/.test(command.id))return json(res,400,{error:'invalid_message'});
+     if(typeof command.id!=='string'||!/^(?:gift:)?[-a-zA-Z0-9]{36}$/.test(command.id))return json(res,400,{error:'invalid_message'});
      await store.world.readMessage(id,command.id,clock);
     }
     if(command.kind==='vote'){

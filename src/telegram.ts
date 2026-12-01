@@ -101,7 +101,18 @@ export async function starPaymentRequest<T>(path:string, body:Record<string, unk
 export function openStarInvoice(url:string) {
  const app = telegram;
  if (!starPaymentsAvailable() || !app?.openInvoice) throw new Error('Откройте игру в Telegram, чтобы оплатить звёздами.');
- return new Promise<'paid' | 'cancelled' | 'failed' | 'pending'>(done => app.openInvoice!(url,done));
+ return new Promise<'paid' | 'cancelled' | 'failed' | 'pending' | 'unconfirmed'>((done,reject) => {
+  const timer = window.setTimeout(() => done('unconfirmed'),60_000);
+  try {
+   app.openInvoice!(url,status => {
+    window.clearTimeout(timer);
+    done(status);
+   });
+  } catch (error) {
+   window.clearTimeout(timer);
+   reject(error);
+  }
+ });
 }
 
 export async function authenticateTelegram(signal: AbortSignal): Promise<TelegramProfile> {
