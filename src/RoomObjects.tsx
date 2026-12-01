@@ -7,7 +7,7 @@ import {blocked,type Game} from './game';
 interface Props{speakerPlaying:boolean;onSpeaker:()=>void;game:Game;location:Location;onActivity:(a:ActivityKind)=>void;onSleep:()=>void;onWake:()=>void;onDoor:()=>void;doorDisabled:boolean;holdingDumbbells:boolean}
 export function RoomObjects({speakerPlaying,onSpeaker,game,location,onActivity,onSleep,onWake,onDoor,doorDisabled,holdingDumbbells}:Props){
  const busy=Boolean(game.roomAction||game.restUntil!==null||game.sleepUntil!==null);
- const fixed:Partial<Record<Location,{id:ActivityKind;name:string;className:Exclude<RoomObject,'bed'|'door'>}[]>>={room:[{id:'computer',name:'Компьютер',className:'computer'}],bathroom:[{id:'bath',name:'Ванна',className:'bath'},{id:'toilet',name:'Унитаз',className:'toilet'}]};
+ const fixed:Partial<Record<Location,{id:ActivityKind;name:string;className:Extract<RoomObject,'computer'|'bath'|'toilet'>}[]>>={room:[{id:'computer',name:'Компьютер',className:'computer'}],bathroom:[{id:'bath',name:'Ванна',className:'bath'},{id:'toilet',name:'Унитаз',className:'toilet'}]};
  return <>
  {location==='room'&&<button className="room-object object-bed" style={objectBounds('bed')} aria-label={game.sleepUntil!==null ? 'Разбудить' : 'Кровать'} title={game.sleepUntil!==null?'Разбудить':blocked(game,'sleep')||'Уложить спать'} disabled={game.sleepUntil===null&&Boolean(blocked(game,'sleep'))} onClick={game.sleepUntil!==null?onWake:onSleep}><RoomObjectOutline object="bed"/></button>}
  {location==='hallway'&&<button type="button" className="room-object object-door" style={objectBounds('door')} aria-label="Дверь в комнату" title="Войти в комнату" disabled={busy||doorDisabled||game.health===0} onClick={onDoor}><RoomObjectOutline object="door"/></button>}

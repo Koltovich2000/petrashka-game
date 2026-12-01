@@ -2,7 +2,7 @@ import {addHairPaint} from './waterPaint';
 import {activityReason,buyFurniture,computerAttempt,furnitureCatalog,activities,isLocation,parseFurniture,returnBall,scrubBath,startActivity,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {FOOD,TUTORIAL,type FoodId} from './balance';
 import {applyClothing} from './economy';
-import {act,adoptDog,surrenderDog,reclaimDog,buyDogFood,feedDog,advance,beginTutorial,LAST_INTRO_SCENE,setAdminStat,cancelActivity,feed,recordFloorMess,wake,type Action,type Game} from './game';
+import {act,adoptDog,surrenderDog,reclaimDog,buyDogFood,feedDog,advance,beginTutorial,LAST_INTRO_SCENE,setAdminStat,cancelActivity,changeStat,feed,recordFloorMess,wake,type Action,type Game} from './game';
 import {dischargeHospital} from './hospital';
 import {categoryKeys,type Category} from './wardrobe';
 import {defaultCharacterName,parseCharacterName} from './characterName';
@@ -11,7 +11,7 @@ import {
  recordDailyFinish,recordDailyMeal,recordDailyPet,recordDailyStats,recordDailyWake,type TaskId,
 } from './dailyTasks';
 import {gameTime,realGameTime,type PausePeriod} from './world';
-import type {AdminValues} from './adminTypes';
+import {statKeys,type AdminValues} from './adminTypes';
 import {isTourSection,tourSections,type TourSection} from './tutorial';
 export type {AdminValues} from './adminTypes';
 
@@ -107,6 +107,7 @@ function applyCommand(game:Game,command:GameCommand,location:Location,admin:bool
   if(!characterName)return game;
   const started={...beginTutorial(game.updated),characterName,economy:game.economy,statLimits:game.statLimits};
   for(const field of game.introEdits??[])started[field]=game[field];
+  for(const field of statKeys)started[field]=changeStat(started,field,0);
   return started;
  }
  if(game.hospital){

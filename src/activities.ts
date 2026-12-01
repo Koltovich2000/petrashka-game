@@ -1,6 +1,6 @@
 import {decorCatalog} from './decor';
 import {TUTORIAL} from './balance';
-import {advance,blocked,changeStat,COOLDOWNS,tutorialReward,type Game} from './game';
+import {advance,blocked,changeStat,COOLDOWNS,statLimit,tutorialReward,type Game} from './game';
 import {playerLevel} from './economy';
 export const locationIds=['room','bathroom','hallway','hall'] as const;
 export type Location=typeof locationIds[number];
@@ -115,7 +115,7 @@ export function scrubBath(g:Game,id:string,now=Date.now()):Game{
  if(s.health===0||action?.kind!=='bath'||action.id!==id||s.updated-action.started<BATH_READY_AT)return s;
  const hygiene=changeStat(s,'hygiene',BATH_STROKE_GAIN);
  const next={...s,hygiene,cares:s.cares+Number(hygiene>s.hygiene)};
- return hygiene>=100&&s.tutorial===TUTORIAL.bath?tutorialReward(next,TUTORIAL.bath):next;
+ return s.tutorial===TUTORIAL.bath&&hygiene>=Math.min(100,statLimit(s,'hygiene'))?tutorialReward(next,TUTORIAL.bath):next;
 }
 export function returnBall(g:Game,id:string,now=Date.now()):Game{
  const s=advance(g,now),action=s.roomAction;

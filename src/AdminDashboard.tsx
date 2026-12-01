@@ -1,6 +1,6 @@
 import {displayMoney,storedMoney,moneyScale} from './money';
 import {useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {adminLabels,statKeys,type PlayerStat,type AdminField,type AdminGift,type AdminJournalEntry,type AdminValues,type PlayerDetails,type PlayerSummary} from './adminTypes';
+import {adminLabels,statKeys,type PlayerStat,type StatLimitRanges,type AdminField,type AdminGift,type AdminJournalEntry,type AdminValues,type PlayerDetails,type PlayerSummary} from './adminTypes';
 import {rubles} from './economy';
 import {maxGiftWishLength} from './giftWish';
 import {GiftArtwork} from './GiftArtwork';
@@ -76,7 +76,8 @@ function Feedback({error,reload,children}:{error:string;reload:()=>void;children
  return error?<div className="admin-feedback" role="alert">{error}<button type="button" onClick={reload}>Повторить</button></div>:children;
 }
 
-function BulkStats({changeAll,reload}:{changeAll:ChangeAll;reload:()=>void}){
+function BulkStats({request,changeAll}:{request:Request;changeAll:ChangeAll}){
+ const ranges=useResource<StatLimitRanges>(request,'/players/stat-limits');
  const [selected,setSelected]=useState<PlayerStat[]>([...statKeys]);
  const [direction,setDirection]=useState(-1);
  const [points,setPoints]=useState('10');
@@ -86,23 +87,30 @@ function BulkStats({changeAll,reload}:{changeAll:ChangeAll;reload:()=>void}){
   event.preventDefault();setNotice('');
   void mutation.run(async()=>{
    const result=await changeAll({fields:statKeys.filter(field=>selected.includes(field)),delta:direction*Number(points)});
-   setNotice(`Изменены характеристики у ${result.affected} из ${result.total} игроков.`);reload();
+   setNotice(`Изменены лимиты у ${result.affected} из ${result.total} игроков.`);ranges.reload();
   });
  }
  return <details className="admin-bulk">
-  <summary>Характеристики всех игроков</summary>
+  <summary>Лимиты характеристик всех игроков</summary>
   <form className="admin-edit" onSubmit={submit}>
-   <fieldset disabled={mutation.busy}><legend>Какие характеристики изменить</legend>
-    {statKeys.map(field=><label key={field} className="admin-checkbox">
-     <input type="checkbox" checked={selected.includes(field)} onChange={e=>setSelected(e.target.checked?[...selected,field]:selected.filter(key=>key!==field))}/>
-     {adminLabels[field]}</label>)}
+   <fieldset disabled={mutation.busy}><legend>Текущие лимиты</legend>
+    {statKeys.map(field=>{
+     const range=ranges.data?.[field];
+     return <label key={field} className="admin-checkbox">
+      <input type="checkbox" checked={selected.includes(field)} onChange={e=>setSelected(e.target.checked?[...selected,field]:selected.filter(key=>key!==field))}/>
+      <span>{adminLabels[field]}{range&&<small className="admin-stat-limit">{range.min===range.max?`${range.min}%`:`${range.min}–${range.max}%`}</small>}</span>
+     </label>;
+    })}
    </fieldset>
+   <Feedback error={ranges.error} reload={ranges.reload}>
+    {!ranges.data?<p role="status">Загружаем лимиты…</p>:!ranges.data.health&&<p>Нет игроков.</p>}
+   </Feedback>
    <label>Действие<select value={direction} disabled={mutation.busy} onChange={e=>setDirection(Number(e.target.value))}>
     <option value={-1}>Снизить</option><option value={1}>Повысить</option>
    </select></label>
    <label>На сколько пунктов<input type="number" inputMode="numeric" min={1} max={Number.MAX_SAFE_INTEGER} step={1}
     required value={points} disabled={mutation.busy} onChange={e=>setPoints(e.target.value)}/></label>
-   <button type="submit" disabled={mutation.busy||!selected.length||Number(points)<=0}>
+   <button type="submit" disabled={mutation.busy||!ranges.data?.health||!selected.length||Number(points)<=0}>
     {direction<0?'Снизить':'Повысить'} всем{Number(points)>0&&` на ${points}`}
    </button>
    {notice&&<p role="status">{notice}</p>}{mutation.error&&<p role="alert">{mutation.error}</p>}
@@ -124,7 +132,7 @@ function Players({request,changePlayer,changeAll}:{request:Request;changePlayer:
  if(selected)return <PlayerCard request={request} changePlayer={changePlayer} id={selected} goBack={()=>{setSelected(undefined);directory.reload();}}/>;
  const data=directory.data;
  return <section className="admin-section" aria-label="Игроки">
-  <BulkStats changeAll={changeAll} reload={directory.reload}/>
+  <BulkStats request={request} changeAll={changeAll}/>
   <form className="admin-search" onSubmit={searchPlayers}>
    <input type="search" aria-label="Ник или Telegram ID" placeholder="Ник или Telegram ID" value={query} onChange={event=>setQuery(event.target.value)} maxLength={80}/>
    <button type="submit">Найти</button>
@@ -183,12 +191,13 @@ function PlayerForm({player,changePlayer,onSave,reload}:{player:PlayerDetails;ch
    <div className="admin-stat-grid">{fields.map(field=>{
     const economy=field==='balance'||field==='xp';
     return <label key={field}>{adminLabels[field]}{field==='balance'?' (₽)':field==='xp'?' (XP)':' (%)'}
+     {!economy&&<small className="admin-stat-limit">Лимит {player.limits[field]}%</small>}
      <input type="number" inputMode="numeric" required min={0} step={field==='balance'?moneyScale:1} max={Number.MAX_SAFE_INTEGER}
       disabled={mutation.busy||(!economy&&field==='health'&&player.hospitalized)}
       value={draft[field]??Math.floor(field==='balance'?displayMoney(player.values[field]):player.values[field])} onChange={event=>setDraft({...draft,[field]:event.target.value})}/>
     </label>;
    })}</div>
-   <small>Значение выше 100 повышает личный максимум характеристики.</small>
+   <small>Если ввести значение выше личного лимита, лимит тоже повысится.</small>
    <button type="submit" disabled={mutation.busy||!Object.keys(draft).length}>Сохранить параметры</button>
   </form>
   <form className="admin-credit" onSubmit={event=>submit(event,{kind:'credit',amount:storedMoney(Number(amount))})}>
@@ -277,7 +286,7 @@ function Journal({request}:{request:Request}){
   <Feedback error={resource.error} reload={resource.reload}>
    {resource.data?<>
     {resource.data.entries.length?<ul className="admin-list admin-journal">{resource.data.entries.map(entry=><li key={`${entry.adminId}:${entry.id}`}>
-     <strong>{entry.kind==='adjust'?`Все игроки · ${entry.delta>0?'+':''}${entry.delta} п. · ${entry.fields.map(field=>adminLabels[field]).join(', ')}`:entry.kind==='credit'?`Начисление ${rubles(entry.amount)}`:'Изменение параметров'}{entry.kind!=='adjust'&&` · ${entry.name||entry.playerId}`}</strong>
+     <strong>{entry.kind==='adjust'?`Все игроки${entry.target==='limit'?' · Лимиты':''} · ${entry.delta>0?'+':''}${entry.delta} п. · ${entry.fields.map(field=>adminLabels[field]).join(', ')}`:entry.kind==='credit'?`Начисление ${rubles(entry.amount)}`:'Изменение параметров'}{entry.kind!=='adjust'&&` · ${entry.name||entry.playerId}`}</strong>
      <small>{date.format(entry.at)} МСК · {entry.kind==='adjust'?`Изменено игроков: ${entry.affected}`:`Игрок ${entry.playerId}`} · Админ {entry.adminId}</small>
      {fields.map(field=>{const value=entry.changes[field];return value&&<span key={field}>{adminLabels[field]} {value.before} → {value.after}</span>;})}
     </li>)}</ul>:<p className="admin-muted">Журнал пока пуст.</p>}

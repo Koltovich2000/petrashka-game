@@ -22,18 +22,24 @@ export const fresh=(now=Date.now()):Game=>({hospital:null,medicalDebt:0,protecte
 export const beginIntro=(now=Date.now()):Game=>({...fresh(now),introCompleted:false,rentPaid:false,tutorial:0});
 export const beginTutorial=(now=Date.now()):Game=>({...fresh(now),tutorial:0,food:55,energy:85,mood:75,hygiene:70,economy:{...newEconomy(),balance:0}});
 export const gameDay=(g:Game)=>1+Math.max(0,Math.floor((g.updated-g.born)/86_400_000));
-export function statLimit(game:Game,stat:Stat){
+export const minimumStatLimit=1;
+export function statLimit(game:Pick<Game,'statLimits'>,stat:Stat){
  const limit=game.statLimits?.[stat];
- return typeof limit==='number'&&Number.isSafeInteger(limit)&&limit>100?limit:100;
+ return typeof limit==='number'&&Number.isSafeInteger(limit)&&limit>=minimumStatLimit?limit:100;
 }
 export function changeStat(game:Game,stat:Stat,delta:number){
  return Math.max(0,Math.min(statLimit(game,stat),game[stat]+delta));
 }
+export function setStatLimit(game:Game,stat:Stat,limit:number){
+ game.statLimits={...game.statLimits,[stat]:limit};
+ game[stat]=Math.min(game[stat],limit);
+}
+
 // Called on a new game-state object. Preserve independent limits for the other stats.
 export function setAdminStat(game:Game,stat:Stat,value:number){
+ if(value>statLimit(game,stat))setStatLimit(game,stat,Math.ceil(value));
  game[stat]=value;
  if(stat==='health'&&value===0)game.protectedUntil=0;
- if(value>statLimit(game,stat))game.statLimits={...game.statLimits,[stat]:Math.ceil(value)};
  if(!game.introCompleted&&!game.introEdits?.includes(stat))game.introEdits=[...(game.introEdits??[]),stat];
 }
 export const hygieneStage=(n:number)=>n<=10?'accident':n<=20?'smelly':n<=50?'wet':'clean';
@@ -148,7 +154,7 @@ export function act(g:Game,action:Action,now=Date.now()):Game{
  if(action==='wash')return startActivity(g,'bath',now);
  if(action==='feed')return feed(g,g.tutorial===TUTORIAL.noodles?'noodles':'free',now);
  let s=advance(g,now);if(blocked(s,action))return s;
- if(action==='pet'&&s.mood<70)s.mood=Math.min(70,s.mood+1);
+ if(action==='pet'&&s.mood<70)s.mood=Math.min(70,changeStat(s,'mood',1));
  if(action==='heal')s.health=changeStat(s,'health',20);
  if(action==='sleep'){
   s=cancelActivity(s,s.updated);

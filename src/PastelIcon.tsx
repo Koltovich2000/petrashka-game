@@ -8,8 +8,9 @@ import play from './assets/pastel/play.png';
 import sleep from './assets/pastel/sleep.png';
 import money from './assets/pastel/money.png';
 import tasks from './assets/pastel/tasks.png';
+import alarm from './assets/activity/alarm.png';
 
-const icons={wardrobe,range,room,shop,gifts,feed,play,sleep,money,tasks};
+const icons={wardrobe,range,room,shop,gifts,feed,play,sleep,money,tasks,alarm};
 
 export function PastelIcon({name}:{name:keyof typeof icons}){
  return <img className="pastel-icon" data-art={name} src={icons[name]} alt="" draggable={false}/>;

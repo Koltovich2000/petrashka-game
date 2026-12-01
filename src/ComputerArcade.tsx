@@ -2,6 +2,7 @@ import {memo,useEffect,useLayoutEffect,useRef,useState,type ComponentProps} from
 import {computerRunEnergy,type ComputerSession} from './activities';
 import {GameIcon} from './GameIcon';
 import {PixelAvatar} from './PixelAvatar';
+import {PixelIcon} from './PixelIcon';
 import {RoadRanking,type RoadRankingLoader} from './RoadRanking';
 import trafficSpriteUrl from './assets/crazy-road-traffic.png';
 import flattenedSpriteUrl from './assets/crazy-road-flattened.png';
@@ -20,6 +21,7 @@ type Crash={distance:number;vehicle:RoadVehicle};
 type LocalRun={attempt:number;road:Road;crash:Crash|null;finished:boolean};
 type AvatarLook=Pick<ComponentProps<typeof PixelAvatar>,'outfit'|'wetness'|'hygiene'>;
 const RoadAvatar=memo(PixelAvatar);
+const attemptCost=<span className="stat-inline" role="img" aria-label={`−${computerRunEnergy} энергии`}><PixelIcon kind="energy"/>−{computerRunEnergy}</span>;
 
 function readRecord(key:string){
  try{
@@ -120,12 +122,12 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
     <p>Коснись справа, чтобы прыгнуть вперёд, или слева, чтобы прыгнуть назад.</p>
     {session.running
      ?<button type="button" disabled={waiting||blocked} onClick={()=>void submit('computerAbort',session.attempt)}>Закрыть прошлую попытку</button>
-     :<button type="button" className="gold-button" disabled={!canStart} onClick={()=>void start()}>{waiting?'Запускаем…':`Играть · ⚡ −${computerRunEnergy}`}</button>}
+     :<button type="button" className="gold-button" disabled={!canStart} onClick={()=>void start()}>{waiting?'Запускаем…':<>Играть · {attemptCost}</>}</button>}
    </>}
    {run?.crash&&<>
     <strong className="arcade-crash">{run.crash.vehicle.kind.name}!</strong>
     {run.finished
-     ?<button type="button" className="gold-button" disabled={!canRetry} onClick={()=>void start()}>{waiting?'Запускаем…':`Ещё раз · ⚡ −${computerRunEnergy}`}</button>
+     ?<button type="button" className="gold-button" disabled={!canRetry} onClick={()=>void start()}>{waiting?'Запускаем…':<>Ещё раз · {attemptCost}</>}</button>
      :<button type="button" disabled={waiting||blocked} onClick={()=>void finish(run.attempt,run.crash!.distance)}>{waiting?'Сохраняем…':'Сохранить результат'}</button>}
    </>}
    {message||artError?<p className="arcade-feedback" role="status">{message||'Не удалось загрузить спрайты. Открой игру снова.'}</p>

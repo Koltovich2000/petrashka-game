@@ -9,6 +9,12 @@ import {defaultOutfit,starterCloset} from './wardrobe';
 const hour=hospitalRules.hour;
 const funded=(balance:number)=>({...fresh(0),economy:{balance,xp:5000}});
 
+test('hospital recovery respects reduced personal limits',()=>{
+ const game=advance({...funded(1000),health:0,statLimits:{health:10,energy:12,mood:5}},0);
+ const restored=dischargeHospitalWithoutLosses(game,game.hospital!.startedAt);
+ assert.deepEqual([restored.health,restored.energy,restored.mood,restored.hygiene],[10,12,5,30]);
+});
+
 test('hospital bills the first hour immediately and subsequent hours once and freezes needs across reloads',()=>{
  const admitted=advance({...funded(10_000),health:0},0);
  assert.equal(admitted.hospital?.cost,hospitalRules.rate);

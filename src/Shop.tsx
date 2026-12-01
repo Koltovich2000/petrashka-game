@@ -9,6 +9,7 @@ import {dogFoodPrice,dogReclaimPrice} from './dogSchedule';
 import {DogArt} from './Dog';
 import {formatDuration} from './duration';
 import {GameIcon} from './GameIcon';
+import {PixelIcon} from './PixelIcon';
 import './shop.css';
 
 const locationIcons={bathroom:'🛁',hallway:'🚪',hall:'🪴'};
@@ -115,7 +116,13 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
      <ShopFurnitureArt kind={item.id}/>
      <h3>{item.name}</h3>
      {item.id==='hallSpeaker'&&<p>Случайный плейлист с плавными переходами. Нажми колонку в зале, чтобы включить или выключить музыку.</p>}
-     {activity&&<p>{formatDuration(activity.minutes*60_000)} · ⚡ −{activity.energy} · 🍔 −{activity.food} · 🫧 −{activity.hygiene} · ☺ +{activity.mood}{activity.fitness>0&&` · Физподготовка +${activity.fitness} XP`}</p>}
+     {activity&&<p>{formatDuration(activity.minutes*60_000)} ·{' '}
+      <span className="stat-inline" title="Энергия"><PixelIcon kind="energy"/>−{activity.energy}</span> ·{' '}
+      <span className="stat-inline" title="Сытость"><PixelIcon kind="food"/>−{activity.food}</span> ·{' '}
+      <span className="stat-inline" title="Гигиена"><PixelIcon kind="hygiene"/>−{activity.hygiene}</span> ·{' '}
+      <span className="stat-inline" title="Настроение"><PixelIcon kind="mood"/>+{activity.mood}</span>
+      {activity.fitness>0&&` · Физподготовка +${activity.fitness} XP`}
+     </p>}
      <button type="button" disabled={!canShop||buying!==null||owned||needsPet||locked||poor} onClick={()=>void purchase(item.id)}>{buying===item.id?'Покупаем…':label}</button>
     </article>;
    })}</div>

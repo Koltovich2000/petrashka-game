@@ -14,10 +14,14 @@ import {Dog,type DogBallPartner} from './Dog';
 import type {DogMess} from './dogSchedule';
 import {FoodPicture} from './FoodTray';
 import {GameIcon} from './GameIcon';
+import {ActivityIcon} from './ActivityIcon';
+import {PastelIcon} from './PastelIcon';
+import {PixelIcon} from './PixelIcon';
 import type {FoodId} from './balance';
 import {HallWindow,RoomWindow} from './RoomWindow';
 import {roomLighting} from './roomLighting';
 import {RoomObjects} from './RoomObjects';
+import {RoomObjectOutline,objectBounds} from './RoomObjectOutline';
 import {activities,activityLocation,activityReason,locationLabels,BATH_READY_AT,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {HygieneEffects,PixelPoop,PixelPuddle} from './HygieneEffects';
 import {statLimit,type Action,type Game} from './game';
@@ -67,6 +71,7 @@ const resting=():Motion=>({x:0,y:0,vx:0,vy:0,tilt:0,phase:'idle',elapsed:0,direc
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 interface Props {
  speaker:SpeakerControls; onComputerReady:(id:string)=>void; tasksControl:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
+ ceilingLightOverride?:boolean;onCeilingLightChange:(on:boolean)=>void;
  game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;
  active:boolean; wallTime:number; hygiene:number; onWake:()=>void; outfit:Outfit; state:string; status:string; speech:string;
@@ -344,8 +349,14 @@ export function Room(p:Props){
  }
  const phaseText={idle:actionKind?activities[actionKind].name+'…':p.speech,dragging:'А-а-а! Осторожнее! 😳',falling:'Ой, падаю!',landed:'Упс… Я в порядке!', 'getting-up':'Сейчас, сейчас… встаю!',walking:'Топ-топ… обратно в центр',reacting:reactions[hit].text,door:'Идёт в комнату'}[motion.phase];
  function select(id:Location,force=false){if(!force&&(p.game.roomAction||m.current.phase==='door'||sleepWalking))return;reset();p.onLocationChange(id);}
- return <><section ref={stage} className={'room photo-room '+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(actionKind==='computer'&&!approaching?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={location==='bathroom'?'indoor':roomLighting(p.wallTime)} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
+ const lighting=location==='bathroom'?'indoor':roomLighting(p.wallTime);
+ const ceilingLamp=location==='bathroom'?'bathroomLamp':location==='hallway'?'hallwayLamp':null;
+ const ceilingLightOn=p.ceilingLightOverride??(lighting==='indoor'||lighting==='night');
+ return <><section ref={stage} className={'room photo-room '+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(actionKind==='computer'&&!approaching?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={lighting} data-ceiling-light={ceilingLamp?(ceilingLightOn?'on':'off'):undefined} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
  <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={p.onActivity} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
+ {ceilingLamp&&<button type="button" className="room-object object-ceiling-lamp" style={objectBounds(ceilingLamp)}
+  aria-label="Потолочная лампа" aria-pressed={ceilingLightOn} title={ceilingLightOn?'Выключить свет':'Включить свет'}
+  onClick={()=>p.onCeilingLightChange(!ceilingLightOn)}><RoomObjectOutline object={ceilingLamp}/></button>}
  {speaker.error&&location==='hall'&&<p className="speaker-error" role="status">{speaker.error}</p>}
  <div key={`background-${location}`} className="location-photo pixel-location" role="img" aria-label={locationLabels[location]}/>
  {location==='room'&&<RoomWindow/>}
@@ -354,10 +365,13 @@ export function Room(p:Props){
  {p.game.dog&&<Dog updated={updated} wallTime={p.wallTime} location={location} active={p.active} ballPartner={dogBallPartner} trayVisit={location==='bathroom'&&activeAction?.kind==='tray'&&p.game.furniture.tray?{started:activeAction.started,...p.game.furniture.tray}:undefined}/>}
  {asleep&&location==='room'&&<SleepScene outfit={p.outfit} wetness={wetness}/>}
  {asleep&&<div className="sleep-controls">
-  <span className="sleep-recovery">{sleepRecoveryMs>0
-   ?<>До {energyLimit}% энергии <span role="timer">{remainingTime(updated+sleepRecoveryMs,updated)}</span></>
-   :'Энергия восстановилась'}</span>
-  <button type="button" className="wake-button" onClick={p.onWake}>☀ Разбудить</button>
+  <span className="activity-timer sleep-recovery">
+   <PixelIcon kind="energy"/>
+   <span>{sleepRecoveryMs>0
+    ?<>До {energyLimit}% энергии <strong role="timer">{remainingTime(updated+sleepRecoveryMs,updated)}</strong></>
+    :'Энергия восстановилась'}</span>
+  </span>
+  <button type="button" className="wake-button" onClick={p.onWake}><PastelIcon name="alarm"/>Разбудить</button>
  </div>}
  <span className="scene-day"><GameIcon name="calendar"/>День {p.day}</span>
  {actionKind==='computer'&&!approaching&&<ComputerScene elapsed={elapsed} wetness={wetness}/>}
@@ -366,8 +380,8 @@ export function Room(p:Props){
  {yogaAction&&p.active&&p.game.furniture.yoga&&<YogaScene key={yogaAction.id} started={yogaAction.started} seed={yogaAction.yogaSeed} stored={p.game.furniture.yoga} outfit={p.outfit} hygiene={p.hygiene} wetness={wetness}/>}
  {toiletPhase&&showActivity&&<div className="bath-countdown">
   <strong>{toiletPhase==='approach'?'Идёт к унитазу':toiletPhase==='open'?'Поднимает крышку':'В туалете'}</strong>
-  <span role="timer" aria-label="До конца посещения туалета">{timeLeft}</span>
-  <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>Отменить</button>
+  <span className="activity-timer" role="timer" aria-label="До конца посещения туалета"><ActivityIcon name="clock"/>{timeLeft}</span>
+  <button type="button" className="cancel-activity" onClick={p.onCancelActivity}><ActivityIcon name="cancel"/>Отменить</button>
  </div>}
  <button className="sound-toggle" aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{setMuted(!muted);muteSound(!muted);if(!muted)stopHitSound();else unlockSound();}}>{muted?'🔇':'🔊'}</button>
  {p.tasksControl}
@@ -388,8 +402,11 @@ export function Room(p:Props){
   {!training&&<><strong>{statusLabel}</strong>
   {activeAction?.kind==='ball'
    ?<span aria-live="polite">Возвраты мяча {activeAction.returns}</span>
-   :actionKind!=='computer'&&<span role="timer" aria-label="Осталось">{timeLeft}</span>}</>}
-  <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>{actionKind==='ball'?'Закончить':actionKind==='computer'?'Встать':'Отменить'}</button>
+   :actionKind!=='computer'&&<span className="activity-timer" role="timer" aria-label="Осталось"><ActivityIcon name="clock"/>{timeLeft}</span>}</>}
+  <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>
+   <ActivityIcon name={actionKind==='ball'?'finish':actionKind==='computer'?'stand':'cancel'}/>
+   {actionKind==='ball'?'Закончить':actionKind==='computer'?'Встать':'Отменить'}
+  </button>
  </div>}
  {p.state!=='faint'&&!showActivity&&!sceneWalking&&!asleep&&(busy||['hungry','sick','dirty','tired','sad'].includes(p.state)||p.speech!==p.status)&&
   <div className="speech" aria-live="polite">

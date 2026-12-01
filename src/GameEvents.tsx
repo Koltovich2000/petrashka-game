@@ -6,6 +6,8 @@ import {remainingTime} from './duration';
 import {rubles} from './economy';
 import type {Game} from './game';
 import {GameIcon} from './GameIcon';
+import {ActivityIcon} from './ActivityIcon';
+import {PastelIcon} from './PastelIcon';
 import type {PollState,WorldState} from './world';
 import './game-events.css';
 
@@ -139,7 +141,7 @@ function PollNotice({poll,serverNow,playerId,suspended,onVote,onOpenChange}:{pol
     {error&&!done&&!waiting&&poll.choice===null&&<p role="alert">{error}</p>}
     <footer className="poll-meta">
      <span><GameIcon name="voters"/>{total} {voteWords[votePlural.select(total)]}</span>
-     {!done&&<span><GameIcon name="clock"/><time dateTime={new Date(poll.endsAt).toISOString()}>Осталось {remainingTime(poll.endsAt,now)}</time></span>}
+     {!done&&<span><ActivityIcon name="clock"/><time dateTime={new Date(poll.endsAt).toISOString()}>Осталось {remainingTime(poll.endsAt,now)}</time></span>}
     </footer>
     {done&&<button type="button" className="poll-ok" onClick={dismiss}>Ок</button>}
    </div>
@@ -151,6 +153,7 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
  const dialog=useRef<HTMLDialogElement>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+ const gift=message.id.startsWith('gift:');
  useEffect(()=>{
   const node=dialog.current;
   if(!suspended&&!node?.open)node?.showModal();
@@ -167,7 +170,9 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
  return <dialog ref={dialog} className="event-dialog poll-dialog message-dialog" aria-labelledby="game-message-title"
   onCancel={event=>{event.preventDefault();void dismiss();}}>
   <div className="poll-card">
-   <h2 id="game-message-title" className="poll-title"><GameIcon name="megaphone"/>Сообщение<GameIcon name="megaphone"/></h2>
+   <h2 id="game-message-title" className="poll-title">{gift
+    ?<><PastelIcon name="gifts"/>Новый подарок</>
+    :<><GameIcon name="megaphone"/>Сообщение<GameIcon name="megaphone"/></>}</h2>
    <button type="button" className="event-close" aria-label="Закрыть сообщение" disabled={busy} onClick={()=>void dismiss()}>×</button>
    <p className="game-message-text" dir="auto">{message.text}</p>
    {error&&<p role="alert">{error}</p>}

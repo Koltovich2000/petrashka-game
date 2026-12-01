@@ -50,7 +50,7 @@ function careGuide(game:Game,location:Location,feeding:boolean){
  if(game.tutorial===TUTORIAL.bath){
   if(game.roomAction?.kind==='bath')return {
    target:'.bath-sponge',destination:'.bath-head-bob > svg',scrub:true,
-   text:`Мой Петрашку мочалкой туда и обратно. Гигиена ${Math.floor(game.hygiene)} / 100%`,
+   text:`Мой Петрашку мочалкой туда и обратно. Гигиена ${Math.floor(game.hygiene)} / ${Math.min(100,statLimit(game,'hygiene'))}%`,
   };
   if(location!=='bathroom')return {target:'[data-guide-location="bathroom"]',text:'Открой «Ванную»'};
   return {target:'.object-bath',text:'Нажми на ванну'};
@@ -65,11 +65,12 @@ interface Props {
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;onFeedDog:()=>void;
  onTasks:()=>void; speaker:SpeakerControls; onComputerReady:(id:string)=>void; adminControls?:ReactNode;
  location:Location;onLocationChange:(location:Location)=>void; active:boolean; wallTime:number; game:Game; outfit:Outfit; effect:string; gain:string; eatenFood:FoodId|null;
+ ceilingLightOverride?:boolean;onCeilingLightChange:(on:boolean)=>void;
  motionBusy:boolean; interact:(action:Action,food?:FoodId)=>void; setMotionBusy:(busy:boolean)=>void; onWake:()=>void;
  guideRoot?:RefObject<HTMLDivElement|null>;
 }
 
-export function HomeScreen({location,onLocationChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
+export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCeilingLightChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
  const [openStat,setOpenStat]=useState<Stat|'dog'|null>(null);
  const statDeck=useRef<HTMLElement>(null);
@@ -196,7 +197,9 @@ export function HomeScreen({location,onLocationChange,active,wallTime,game,outfi
     </button>
    </div>}
   </section>
-  <Room onComputerReady={onComputerReady} speaker={speaker} tasksControl={tasksControl} playTray={playTray} location={location} onLocationChange={onLocationChange} onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
+  <Room onComputerReady={onComputerReady} speaker={speaker} tasksControl={tasksControl} playTray={playTray} location={location} onLocationChange={onLocationChange}
+   ceilingLightOverride={ceilingLightOverride} onCeilingLightChange={onCeilingLightChange}
+   onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
   {!game.dog&&game.dogCare?.diedAt!=null&&<p className="dog-care-panel" role="status">Собака умерла от голода. В магазине можно приютить нового питомца.</p>}
   <section className="quick-care" aria-label="Действия">
    <div className="quick-actions">

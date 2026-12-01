@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fresh,advance,act,adoptDog,parseSave,feeling,beginTutorial,feed,wake,rest,foodReason,hygieneStage,blocked,cancelActivity,recordFloorMess,KEY,setAdminStat,type Game} from './game';
+import {fresh,advance,act,adoptDog,parseSave,feeling,beginTutorial,feed,wake,rest,foodReason,hygieneStage,blocked,cancelActivity,recordFloorMess,KEY,setAdminStat,setStatLimit,statLimit,type Game} from './game';
 import {applyClothing} from './economy';
 import {TUTORIAL,xpProgress,levelRequirement} from './balance';
 test('пять нужд: точный десятиминутный тик и дробные остатки',()=>{
@@ -11,6 +11,16 @@ test('пять нужд: точный десятиминутный тик и д�
 test('8 часов офлайн: снижение сытости и энергии на 36 пунктов',()=>{
  const s=advance({...fresh(0),food:80,energy:90,mood:80,hygiene:80},8*3600000,true);
  assert.deepEqual([s.food,s.energy,s.mood,s.hygiene],[44,54,56,56]);
+});
+test('сниженные лимиты сохраняются и ограничивают восстановление во сне и поглаживание',()=>{
+ const g={...fresh(0),energy:40};
+ setStatLimit(g,'energy',60);
+ setStatLimit(g,'mood',45);
+ const loaded=parseSave(JSON.stringify(g),0);
+ assert.equal(statLimit(loaded,'energy'),60);
+ assert.equal(loaded.energy,40);
+ assert.equal(advance(act(loaded,'sleep',0),2*3_600_000).energy,60);
+ assert.equal(act(loaded,'pet',0).mood,45);
 });
 test('офлайн ограничен 12 часами, повторный вход не повторяет расход',()=>{
  const s=advance(fresh(0),24*3600000,true);assert.equal(s.food,46);

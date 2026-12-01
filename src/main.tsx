@@ -67,6 +67,7 @@ function App({profile}: {profile?:TelegramProfile}){
   catch{return 'room';}
  });
  const locationRef=useRef(location);
+ const [ceilingLights,setCeilingLights]=useState<Partial<Record<Location,boolean>>>({});
  function changeLocation(next:Location){
   locationRef.current=next;
   setLocation(next);
@@ -110,7 +111,7 @@ function App({profile}: {profile?:TelegramProfile}){
   const current=ref.current;
   if(current.health===0)return;
   const target=event.target as Element;
-  if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker'))return;
+  if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker'))return;
   const kind=current.roomAction?.kind;
   if(kind==='ball')return;
   if(kind==='bath'){event.preventDefault();event.stopPropagation();return;}
@@ -345,7 +346,9 @@ function App({profile}: {profile?:TelegramProfile}){
  {openTourDialog&&<TourDialog section={openTourDialog} busy={tourBusy} error={tourError} onContinue={()=>void continueTour()}/>}
  <div className="game-pages" inert={world?.paused}>{tabs.map(tab=><main key={tab.id} hidden={screen!==tab.id} className="app game-page" data-screen={tab.id}><Suspense fallback={<p role="status">Загружаем…</p>}>
   {tab.id==='room'&&<>
-   <HomeScreen onComputerReady={setArcadeSessionId} speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation} active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} guideRoot={guideActive&&inCareTutorial?shell:undefined} adminControls={screen==='room'?adminControls:undefined}/>
+   <HomeScreen onComputerReady={setArcadeSessionId} speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation}
+    ceilingLightOverride={ceilingLights[location]} onCeilingLightChange={on=>setCeilingLights(lights=>({...lights,[location]:on}))}
+    active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} guideRoot={guideActive&&inCareTutorial?shell:undefined} adminControls={screen==='room'?adminControls:undefined}/>
   </>}
   {tab.id==='wardrobe'&&(screen==='wardrobe'||visited.has('wardrobe'))&&<Wardrobe closet={closet} balance={game.economy.balance} level={level} wetness={wetness} onSelect={selectClothing}/>}
   {tab.id==='shop'&&(screen==='shop'||visited.has('shop'))&&<Shop game={game} onAdoptDog={async dogName=>{
@@ -366,7 +369,8 @@ function App({profile}: {profile?:TelegramProfile}){
   onChange={(channel,value)=>{getSoundContext();changeVolume(channel,value);}}
   onSave={()=>{saveVolume();setHelp(false);}} onClose={()=>setHelp(false)}
   notifications={profile&&notifications&&<NotificationSettings status={notifications} onChange={changeNotifications}/>}/>}
- </>}{navigation}</div></WaterPaintContext.Provider>;
+ {navigation}
+ </>}</div></WaterPaintContext.Provider>;
 }
 function TelegramEntry(){
  const [profile,setProfile]=useState<TelegramProfile>();

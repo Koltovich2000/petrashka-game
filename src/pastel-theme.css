@@ -116,9 +116,6 @@
  background:linear-gradient(#fff4f4,#ead8fa);
 }
 .pastel-entry .intro .intro-dialog::before {content:none}
-.pastel-ui.arcade-shell > .computer-arcade {bottom:var(--nav-height)}
-.pastel-ui .arcade-announcements {bottom:calc(var(--nav-height) + var(--arcade-bottom) + 108px)}
-
 .pastel-ui .game-header {padding:calc(4px + var(--app-safe-top)) max(var(--edge),var(--app-safe-right)) 0 max(var(--edge),var(--app-safe-left))}
 .pastel-ui .player-bar {
  gap:clamp(4px,1.15vw,11px);

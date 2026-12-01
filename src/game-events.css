@@ -49,7 +49,7 @@
  font-size:clamp(11px,3.3vw,16px);font-weight:850;letter-spacing:.04em;text-transform:uppercase;
  box-shadow:inset 0 0 0 1px #845ca4,0 3px #241b42
 }
-.poll-card .game-icon{width:18px;height:18px}
+.poll-card :is(.game-icon,.pastel-icon){width:18px;height:18px}
 .poll-card h2 .game-icon+.game-icon{transform:scaleX(-1)}
 .poll-dialog button.event-close:not(.mascot):not(.mini-stats button){
  position:absolute;top:8px;right:9px;min-width:30px;width:30px;height:29px;font-size:21px;line-height:1

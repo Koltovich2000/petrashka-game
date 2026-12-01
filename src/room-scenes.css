@@ -175,7 +175,7 @@
  radial-gradient(ellipse at var(--lamp-x,87%) 35%,var(--lamp-light),transparent 37%);
 }
 .photo-room[data-location=bathroom]{
- --scene-filter:none;--sun-visible:0;--scene-wash:transparent;--lamp-light:#ffc07138;--lamp-x:51%
+ --scene-filter:brightness(1);--sun-visible:0;--scene-wash:transparent
 }
 .photo-room:is([data-location=room],[data-location=hall]) .room-light::before,
 .photo-room:is([data-location=room],[data-location=hall]) .room-light::after{
@@ -344,12 +344,31 @@
 .dog-care-warning[data-hungry=true]{color:#ffb6a7}
 .modern .dog-care-panel button:not(.mascot):not(.mini-stats button){min-height:34px;padding:4px 7px;font-size:inherit}
 
-/* Fade the painted lamp glow in the hallway during daylight. */
-.photo-room[data-location=hallway] .location-photo::after{
+.photo-room[data-ceiling-light]{
+ --lamp-x:50%;--ceiling-dimmer:brightness(1) saturate(1);--painted-lamp-y:10%
+}
+.photo-room[data-location=hallway]{--painted-lamp-y:8%}
+.photo-room[data-ceiling-light=on]{--lamp-light:#ffc07145}
+.photo-room[data-ceiling-light=off]{
+ --lamp-light:transparent;--ceiling-dimmer:brightness(.87) saturate(.94)
+}
+.photo-room[data-ceiling-light=off]:is([data-location=bathroom],[data-lighting=night]){
+ --ceiling-dimmer:brightness(.65) saturate(.82)
+}
+.photo-room[data-ceiling-light] :is(.location-photo,.bath-scene-art,.toilet-scene-art,.apartment-decor .furniture-art){
+ filter:var(--scene-filter) var(--ceiling-dimmer)
+}
+.photo-room[data-ceiling-light] .apartment-decor .furniture-art{transition:filter .8s ease}
+/* Dim the bulb and the glow painted into the backdrop. */
+.photo-room[data-ceiling-light] .location-photo::after{
  content:'';position:absolute;inset:0;background:inherit;pointer-events:none;
- mask-image:radial-gradient(ellipse 23% 12% at 51% 7%,#000 51%,transparent 100%);
- -webkit-mask-image:radial-gradient(ellipse 23% 12% at 51% 7%,#000 51%,transparent 100%);
- filter:saturate(.28) brightness(.76);opacity:var(--sun-visible);transition:opacity .8s
+ mask-image:radial-gradient(ellipse 29% 42% at 50% var(--painted-lamp-y),#000 40%,transparent 100%);
+ filter:saturate(.62) brightness(.38);opacity:0;transition:opacity .8s ease
+}
+.photo-room[data-ceiling-light=off] .location-photo::after{opacity:1}
+@media(prefers-reduced-motion:reduce){
+ .photo-room[data-ceiling-light] .location-photo::after,
+ .photo-room[data-ceiling-light] .apartment-decor .furniture-art{transition:none}
 }
 .photo-room[data-location=hallway] .room-light::before{
  content:'';position:absolute;inset:0;

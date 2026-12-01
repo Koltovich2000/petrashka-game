@@ -1,7 +1,8 @@
 import {furnitureCatalog,type FurnitureId} from './activities';
 import {beds,type BedUpgrade} from './property';
 import {catalog,categoryKeys,defaultOutfit,removePurchasedClothing,starterCloset,type Category} from './wardrobe';
-import type {Game} from './game';
+import {changeStat,type Game} from './game';
+import {statKeys} from './adminTypes';
 
 export const hospitalRules={hour:3_600_000,rate:100,ads:3,protection:6*3_600_000,
  recovery:{health:50,energy:30,food:30,mood:20,hygiene:30}} as const;
@@ -75,9 +76,11 @@ function recover(game:Game,hospital:Hospital):Game{
  const absence=game.updated-hospital.startedAt;
  const businesses={...game.businesses};
  for(const id of Object.keys(businesses) as (keyof Game['businesses'])[])businesses[id]=Math.min(game.updated,businesses[id]!+absence);
- return {...game,...hospitalRules.recovery,hospital:null,businesses,
+ const recovered:Game={...game,...hospitalRules.recovery,hospital:null,businesses,
   protectedUntil:game.updated+hospitalRules.protection,
   accidentActive:false,exhaustionClock:0,baseClock:0,freeFoodAt:game.updated};
+ for(const field of statKeys)recovered[field]=changeStat(recovered,field,0);
+ return recovered;
 }
 
 export function dischargeHospital(game:Game,startedAt:number,cost:number,balance:number):Game{

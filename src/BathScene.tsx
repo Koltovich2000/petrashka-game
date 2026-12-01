@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {AvatarHeadArt} from './AvatarHeadArt';
+import {ActivityIcon} from './ActivityIcon';
 import {advanceBathStroke,advanceBathSwipe,type BathStroke,type BathSwipe} from './bathScrub';
 import {playRoomSound,prepareRoomSound} from './roomSoundEffects';
 
@@ -44,7 +45,7 @@ export function BathScene({onScrub,onFinish}: {onScrub:()=>void;onFinish:()=>voi
    </g>
  </svg>
  <BathSponge onScrub={onScrub} onContact={setRubbing}/>
- <button type="button" className="cancel-activity bath-finish" onClick={onFinish}>Закончить</button>
+ <button type="button" className="cancel-activity bath-finish" onClick={onFinish}><ActivityIcon name="finish"/>Закончить</button>
  </>;
 }
 
