@@ -63,6 +63,7 @@ function careGuide(game:Game,location:Location,feeding:boolean){
 interface Props {
  onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;onFeedDog:()=>void;
+ onCollectCoin:(id:number)=>void;
  onTasks:()=>void; speaker:SpeakerControls; onComputerReady:(id:string)=>void; adminControls?:ReactNode;
  location:Location;onLocationChange:(location:Location)=>void; active:boolean; wallTime:number; game:Game; outfit:Outfit; effect:string; gain:string; eatenFood:FoodId|null;
  ceilingLightOverride?:boolean;onCeilingLightChange:(on:boolean)=>void;
@@ -70,7 +71,7 @@ interface Props {
  guideRoot?:RefObject<HTMLDivElement|null>;
 }
 
-export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCeilingLightChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
+export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCeilingLightChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onCollectCoin,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
  const [openStat,setOpenStat]=useState<Stat|'dog'|null>(null);
  const statDeck=useRef<HTMLElement>(null);
@@ -197,7 +198,7 @@ export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCei
     </button>
    </div>}
   </section>
-  <Room onComputerReady={onComputerReady} speaker={speaker} tasksControl={tasksControl} playTray={playTray} location={location} onLocationChange={onLocationChange}
+  <Room onComputerReady={onComputerReady} speaker={speaker} tasksControl={tasksControl} playTray={playTray} location={location} onLocationChange={onLocationChange} onCollectCoin={onCollectCoin}
    ceilingLightOverride={ceilingLightOverride} onCeilingLightChange={onCeilingLightChange}
    onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
   {!game.dog&&game.dogCare?.diedAt!=null&&<p className="dog-care-panel" role="status">Собака умерла от голода. В магазине можно приютить нового питомца.</p>}

@@ -14,6 +14,7 @@ import {Dog,type DogBallPartner} from './Dog';
 import type {DogMess} from './dogSchedule';
 import {FoodPicture} from './FoodTray';
 import {GameIcon} from './GameIcon';
+import {RoomFloorCoin} from './RoomFloorCoin';
 import {ActivityIcon} from './ActivityIcon';
 import {PastelIcon} from './PastelIcon';
 import {PixelIcon} from './PixelIcon';
@@ -74,6 +75,7 @@ interface Props {
  ceilingLightOverride?:boolean;onCeilingLightChange:(on:boolean)=>void;
  game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;
+ onCollectCoin:(id:number)=>void;
  active:boolean; wallTime:number; hygiene:number; onWake:()=>void; outfit:Outfit; state:string; status:string; speech:string;
  speechAction?:{label:string;run:()=>void};
  effect:string; gain:string; particles:string[]; eatenFood:FoodId|null; sleeping:boolean; day:number;
@@ -385,6 +387,7 @@ export function Room(p:Props){
  </div>}
  <button className="sound-toggle" aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{setMuted(!muted);muteSound(!muted);if(!muted)stopHitSound();else unlockSound();}}>{muted?'🔇':'🔊'}</button>
  {p.tasksControl}
+ {p.active&&<RoomFloorCoin game={p.game} location={location} onCollect={p.onCollectCoin}/>}
  {hasMesses&&<div className="floor-messes">{messPositions.map(point=>{
   const {mess,x,bottom,size}=point;
   const reason=mess?activityReason(p.game,'clean',location,mess.at):cleanupReason;

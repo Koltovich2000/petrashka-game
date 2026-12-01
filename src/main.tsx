@@ -38,6 +38,7 @@ import type {ArcadeCommand} from './ComputerArcade';
 import type {RoadRankingLoader} from './RoadRanking';
 import {HospitalScreen} from './HospitalScreen';
 import {defaultCharacterName,parseCharacterName} from './characterName';
+import {floorCoinReward} from './floorCoin';
 const Shop=lazy(()=>import('./Shop').then(m=>({default:m.Shop})));
 const Wardrobe=lazy(()=>import('./WardrobeScreen').then(m=>({default:m.Wardrobe})));
 const RangeScreen=lazy(()=>import('./RangeScreen').then(m=>({default:m.RangeScreen})));
@@ -111,7 +112,7 @@ function App({profile}: {profile?:TelegramProfile}){
   const current=ref.current;
   if(current.health===0)return;
   const target=event.target as Element;
-  if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker'))return;
+  if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin'))return;
   const kind=current.roomAction?.kind;
   if(kind==='ball')return;
   if(kind==='bath'){event.preventDefault();event.stopPropagation();return;}
@@ -130,6 +131,17 @@ function App({profile}: {profile?:TelegramProfile}){
  }
  const [eatenFood,setEatenFood]=useState<FoodId|null>(null);
  const [gain,setGain]=useState(''); const [effect,setEffect]=useState(''); const [toast,setToast]=useState(''); const effectTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const collectingCoin=useRef(false);
+ async function collectCoin(id:number){
+  if(collectingCoin.current)return;
+  collectingCoin.current=true;
+  try{
+   const update=await send({kind:'collectFloorCoin',id});
+   if(update?.state.floorCoinClaim===id&&update.before.floorCoinClaim!==id){
+    haptic();setToast(`Монетка найдена! +${rubles(floorCoinReward)}`);
+   }
+  }finally{collectingCoin.current=false;}
+ }
  useEffect(()=>{
   let telegramInactive=false;
   async function tick(){
@@ -346,7 +358,7 @@ function App({profile}: {profile?:TelegramProfile}){
  {openTourDialog&&<TourDialog section={openTourDialog} busy={tourBusy} error={tourError} onContinue={()=>void continueTour()}/>}
  <div className="game-pages" inert={world?.paused}>{tabs.map(tab=><main key={tab.id} hidden={screen!==tab.id} className="app game-page" data-screen={tab.id}><Suspense fallback={<p role="status">Загружаем…</p>}>
   {tab.id==='room'&&<>
-   <HomeScreen onComputerReady={setArcadeSessionId} speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation}
+   <HomeScreen onComputerReady={setArcadeSessionId} speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation} onCollectCoin={collectCoin}
     ceilingLightOverride={ceilingLights[location]} onCeilingLightChange={on=>setCeilingLights(lights=>({...lights,[location]:on}))}
     active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} guideRoot={guideActive&&inCareTutorial?shell:undefined} adminControls={screen==='room'?adminControls:undefined}/>
   </>}

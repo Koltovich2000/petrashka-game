@@ -55,7 +55,11 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
  const pending=useRef(false);
  const pauseMusicAfterImpact=useRoadMusic();
  const canStart=art!==null&&energy>=computerRunEnergy&&!session.running&&!waiting&&!blocked;
- useEffect(()=>enterTelegramFullscreen(),[]);
+ useEffect(()=>{
+  if(window.matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 599px)').matches){
+   return enterTelegramFullscreen();
+  }
+ },[]);
  useEffect(()=>{
   let mounted=true;
   void Promise.all([loadSprite(trafficSpriteUrl),loadSprite(flattenedSpriteUrl)]).then(([traffic,splat])=>{
@@ -160,10 +164,10 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
  useLayoutEffect(()=>()=>stopCrashSound.current?.(),[]);
  useLayoutEffect(()=>{
   const element=canvas.current;
-  const input=field.current;
+  const viewport=field.current;
   const actor=avatar.current;
   const context=element?.getContext('2d',{alpha:false});
-  if(!element||!input||!actor||!context)return;
+  if(!element||!viewport||!actor||!context)return;
   const drawRoad=createRoadRenderer(context);
   const maxDensity=lightweightEffects||window.matchMedia('(pointer: coarse)').matches?1:1.5;
   const frameInterval=1000/(lightweightEffects?30:60);
@@ -186,10 +190,10 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
    }
   };
   const resize=()=>{
-   const width=input.clientWidth,height=input.clientHeight;
+   const width=viewport.clientWidth,height=viewport.clientHeight;
    if(!width||!height)return;
-   const scale=Math.min(width/roadWidth,height/roadHeight);
-   const viewWidth=Math.round(width/scale),viewHeight=Math.round(height/scale);
+   const scale=width/roadWidth;
+   const viewWidth=roadWidth,viewHeight=Math.round(height/scale);
    const density=Math.min(maxDensity,Math.max(1,scale*window.devicePixelRatio));
    const rasterWidth=Math.round(viewWidth*density),rasterHeight=Math.round(viewHeight*density);
    if(element.width!==rasterWidth)element.width=rasterWidth;
@@ -204,7 +208,7 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
   };
   resize();
   const observer=new ResizeObserver(resize);
-  observer.observe(input);
+  observer.observe(viewport);
   if(!active||completed.current)return()=>observer.disconnect();
   if(!road.hit)forward.current?.focus({preventScroll:true});
   let frame=0,previous=0,nextPaint=0,telegramActive=!document.documentElement.hasAttribute('data-page-hidden');
@@ -251,16 +255,18 @@ function RoadStage({road,art,look,active,onDistance,onImpact,onCrash}:{
   const unsubscribe=onTelegramLifecycle(()=>{telegramActive=true;visibility();},()=>{telegramActive=false;visibility();});
   return()=>{observer.disconnect();cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',visibility);unsubscribe?.();};
  },[road,art,active,onDistance,onImpact]);
- return <div className="arcade-field" ref={field} aria-hidden={!active||undefined} onKeyDown={event=>{
+ return <div className="arcade-stage" aria-hidden={!active||undefined} onKeyDown={event=>{
   if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
    event.preventDefault();
    if(active&&!hit&&!event.repeat)hopRoad(road,event.key==='ArrowRight'?1:-1);
   }else if(event.repeat&&(event.key==='Enter'||event.key===' '))event.preventDefault();
  }}>
-   <canvas ref={canvas} width={roadWidth} height={roadHeight} aria-hidden="true"/>
-   <span ref={avatar} className="arcade-avatar" aria-hidden="true">
-    <RoadAvatar {...look} state={hit?'pain':'happy'} viewBox="17 -6 66 110"/>
-   </span>
+   <div className="arcade-field" ref={field}>
+    <canvas ref={canvas} width={roadWidth} height={roadHeight} aria-hidden="true"/>
+    <span ref={avatar} className="arcade-avatar" aria-hidden="true">
+     <RoadAvatar {...look} state={hit?'pain':'happy'} viewBox="17 -6 66 110"/>
+    </span>
+   </div>
    <div className="arcade-input">
     <button type="button" disabled={hit||!active} aria-label="Прыгнуть назад" onClick={()=>hopRoad(road,-1)}>
      <span className="arcade-direction" aria-hidden="true">←</span>

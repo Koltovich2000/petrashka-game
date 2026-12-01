@@ -13,6 +13,7 @@ import {
 import {gameTime,realGameTime,type PausePeriod} from './world';
 import {statKeys,type AdminValues} from './adminTypes';
 import {isTourSection,tourSections,type TourSection} from './tutorial';
+import {availableFloorCoin,floorCoinReward} from './floorCoin';
 export type {AdminValues} from './adminTypes';
 
 export type GameCommand=
@@ -28,6 +29,7 @@ export type GameCommand=
  |{kind:'readMessage';id:string}
  |{kind:'vote';pollId:string;choice:number}
  |{kind:'dailyClaim';day:number;id:TaskId}
+ |{kind:'collectFloorCoin';id:number}
  |{kind:'care';action:Action;food?:FoodId}
  |{kind:'activity';activity:ActivityKind;dogMessAt?:number}
  |{kind:'computerStart'|'computerAbort';id:string;attempt:number}
@@ -74,6 +76,12 @@ export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[]
 export function runGameCommand(game:Game,command:GameCommand,now:number,location:Location,admin=false,wallTime=now,pauses:readonly PausePeriod[]=[]):Game{
  const current=recordFloorMess(settleGame(game,now,pauses,wallTime),location);
  if(command.kind==='dailyClaim')return claimDailyReward(current,command.day,command.id);
+ if(command.kind==='collectFloorCoin'){
+  const coin=availableFloorCoin(current,wallTime);
+  const balance=current.economy.balance+floorCoinReward;
+  if(!coin||coin.id!==command.id||coin.location!==location||!Number.isSafeInteger(balance))return current;
+  return {...current,floorCoinClaim:coin.id,economy:{...current.economy,balance}};
+ }
  if(command.kind==='rangeHairPaint'){
   if(!current.introCompleted||current.hospital)return current;
   const hairPaint=addHairPaint(current.hairPaint,command.cells,wallTime);

@@ -20,6 +20,43 @@
 .apartment-decor[data-decor=hallBookcase]{z-index:2}
 .apartment-decor[data-decor=hallPlant]{z-index:3}
 .modern .photo-room .locations{grid-template-columns:repeat(4,minmax(0,1fr))}
+.modern .photo-room button.room-coin:not(.mascot):not(.mini-stats button){
+ position:absolute;z-index:6;display:grid;place-items:center;width:44px;height:44px;
+ transform:translateX(-50%);padding:0;border:0;border-radius:50%;background:none;box-shadow:none;
+ transition:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent
+}
+.modern .photo-room button.room-coin:not(.mascot):not(.mini-stats button)::before{
+ content:'';position:absolute;inset:auto 10px 0;height:7px;border-radius:50%;
+ background:radial-gradient(ellipse,#35153ab0,transparent 71%);
+}
+.room-coin-art{
+ position:relative;display:block;width:27px;height:32px;margin-bottom:4px;perspective:120px;
+ filter:drop-shadow(0 0 5px #ffcf5bb3);animation:room-coin-float 1.8s ease-in-out infinite;
+}
+.room-coin-spin{position:absolute;inset:0;transform-style:preserve-3d;animation:room-coin-spin 1.8s linear infinite}
+.room-coin-edge{
+ position:absolute;inset:1px calc(50% - 2px);border-radius:3px;transform:rotateY(90deg);
+ background:repeating-linear-gradient(#a14b1c 0 1px,#ffc04c 1px 3px)
+}
+.room-coin-face{
+ position:absolute;inset:0;display:grid;place-items:center;border:1px solid #a34a24;border-radius:50%;
+ background:linear-gradient(140deg,#fff3aa 4%,#ffd248 40%,#f7a628 58%,#ffdc62 82%);
+ box-shadow:inset 0 0 0 2px #ffd65b,inset 0 0 0 3px #b86126;
+ color:#884415;text-shadow:0 1px #fff3ac;font:900 17px/1 system-ui;
+ backface-visibility:hidden;transform:translateZ(2px)
+}
+.room-coin-face:last-child{transform:rotateY(180deg) translateZ(2px)}
+.room-coin-shine{
+ position:absolute;top:3px;right:4px;width:13px;height:13px;pointer-events:none;
+ background:#fff3b1;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+ animation:room-coin-shine 1.8s ease-out infinite
+}
+@keyframes room-coin-spin{to{transform:rotateY(360deg)}}
+@keyframes room-coin-float{50%{transform:translateY(-5px)}}
+@keyframes room-coin-shine{0%,24%,100%{opacity:0;transform:scale(.3)}10%{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){
+ .room-coin-art,.room-coin-spin,.room-coin-shine{animation:none}
+}
 @media(max-width:350px){
  .modern .photo-room .locations button:not(.mascot):not(.mini-stats button){gap:2px;font-size:10px}
  .modern .locations button span{font-size:10px}
