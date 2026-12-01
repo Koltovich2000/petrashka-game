@@ -1,8 +1,8 @@
-const bathDecorReference = {width:1371,height:1147};
+const bathDecorReference = {width:1173,height:1341};
 const bathDecorBounds = {
- vanity: {left:418,top:123,width:433,height:505},
- towels: {left:12,top:237,width:233,height:93},
- sconces: {left:408,top:167,width:491,height:130},
+ vanity: {left:404,top:282,width:365,height:477},
+ towels: {left:12,top:421,width:196,height:105},
+ sconces: {left:353,top:344,width:467,height:150},
 };
 
 // Each position is measured from the center of the object's bottom edge.

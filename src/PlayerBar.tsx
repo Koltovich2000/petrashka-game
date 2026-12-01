@@ -1,7 +1,7 @@
 import {rubles} from './economy';
 import {xpProgress} from './balance';
 import {GameIcon} from './GameIcon';
-import {PixelIcon} from './PixelIcon';
+import {PastelIcon} from './PastelIcon';
 import {AvatarHeadArt} from './AvatarHeadArt';
 import type {HairWetness} from './hair';
 
@@ -16,7 +16,7 @@ export function PlayerBar({name,level,xp,balance,wetness,onHelp,onRename}:{name:
     <span>{max?'Макс. уровень':`${progress} / ${required} XP`}</span>
    </div></div>
   </div>
-  <div className="player-wallet"><PixelIcon kind="money"/><strong>{rubles(balance)}</strong></div>
-  <button className="player-help" aria-label="Настройки" onClick={onHelp}>⚙</button>
+  <div className="player-wallet"><PastelIcon name="money"/><strong>{rubles(balance)}</strong></div>
+  <button type="button" className="player-help" aria-label="Настройки" onClick={onHelp}><GameIcon name="settings"/></button>
  </header>;
 }

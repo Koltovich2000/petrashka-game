@@ -1,6 +1,8 @@
 import {PixelIcon} from './PixelIcon';
 
 const shapes:Record<string,[string,string,string?]>={
+ settings:['M9 2H15L16 5 19 5 22 9 20 12 22 15 19 19H16L15 22H9L8 19H5L2 15 4 12 2 9 5 5H8ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z','#fff7ff'],
+ calendar:['M4 5H20Q21 5 21 7V20Q21 21 19 21H5Q3 21 3 19V7Q3 5 4 5Z','#fff0ff','M7 2V7M17 2V7M4 9H20M8 13h1m6 0h1m-8 4h1m6 0h1'],
  pencil:['M3 16L16 3 21 8 8 21 2 22Z','#ffd296','M13 6L18 11M3 16L8 21'],
  video:['M2 4H22V20H2Z','#b9c9ee','M10 8L16 12 10 16ZM5 7V9M5 15V17M19 7V9M19 15V17'],
  megaphone:['M3 9H8L19 4V19L8 14H7L9 21H5L3 14H2V9ZM19 9H22V14H19Z','#ffcb59','M8 9V14M16 7V16'],
@@ -35,5 +37,5 @@ export function GameIcon({name}:{name:string}){
  const icon=shapes[name];
  if(!icon)return <PixelIcon kind={name==='feed'?'food':name}/>;
  const [path,color,detail]=icon;
- return <svg className="game-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={path} fill={color} stroke="#15152b" strokeWidth="1.4"/>{detail&&<path d={detail} fill="none" stroke="#494060" strokeWidth="1.5"/>}</svg>;
+ return <svg className="game-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={path} fill={color} fillRule={name==='settings'?'evenodd':undefined} stroke="#15152b" strokeWidth="1.4"/>{detail&&<path d={detail} fill="none" stroke="#494060" strokeWidth="1.5"/>}</svg>;
 }

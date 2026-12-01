@@ -28,6 +28,7 @@ export function ToiletScene({phase,muted,active}:{phase:ToiletPhase;muted:boolea
     <stop stopColor="#fff2db"/><stop offset="1" stopColor="#f3a9c2"/>
    </linearGradient>
   </defs>
+  <g transform="translate(9 9) scale(.84 .963)">
   <g stroke="#4d3048" strokeLinejoin="round">
    {/* This rim follows the closed seat painted in the bathroom and covers that area. */}
    <path d="M18 261C20 256 32 246 46 246C59 245 75 245 80 251C83 254 82 260 81 263C76 271 40 275 22 268C19 267 18 265 18 261Z" fill={`url(#${rim})`} strokeWidth="1.5"/>
@@ -44,6 +45,7 @@ export function ToiletScene({phase,muted,active}:{phase:ToiletPhase;muted:boolea
    <path className="toilet-stream" d="M48 244Q46 251 45 259" fill="none" stroke="#ffe372" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="4 2"/>
    <path d="M43 260h5m-8 1h2" stroke="#ffe372" strokeWidth="1.1" strokeLinecap="round"/>
   </g>}
+  </g>
  </svg>;
 }
 

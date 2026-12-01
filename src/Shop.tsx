@@ -1,4 +1,4 @@
-import {useState,type FormEvent} from 'react';
+import {Fragment,useState,type FormEvent} from 'react';
 import {TUTORIAL} from './balance';
 import {furnitureCatalog,activities,locationIds,locationLabels,type FurnitureId} from './activities';
 import {maxCharacterNameLength,parseCharacterName} from './characterName';
@@ -8,6 +8,10 @@ import {ShopFurnitureArt} from './ShopFurnitureArt';
 import {dogFoodPrice,dogReclaimPrice} from './dogSchedule';
 import {DogArt} from './Dog';
 import {formatDuration} from './duration';
+import {GameIcon} from './GameIcon';
+import './shop.css';
+
+const locationIcons={bathroom:'🛁',hallway:'🚪',hall:'🪴'};
 
 interface Props {
  game: Game;
@@ -56,9 +60,8 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
   if(await updateDog(()=>onAdoptDog(name)))setDogName('');
  }
 
- return <section className="shop-screen">
-  <div className="screen-heading"><h1>Магазин</h1></div>
-  <h2>Питомец</h2>
+ const petSection=<section className="shop-room" aria-labelledby="shop-pet-title">
+  <h2 id="shop-pet-title" className="shop-section-heading"><span aria-hidden="true">🐾</span>Питомец</h2>
   <div className="furniture-catalog">
    <article className="dog-adoption">
     <DogArt preview/>
@@ -86,11 +89,17 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
     <button type="button" disabled={!canShop||game.economy.balance<dogFoodPrice} onClick={onBuyDogFood}>Купить корм · {rubles(dogFoodPrice)}</button>
    </article>}
   </div>
-  <h2>Мебель и декор</h2>
-  {purchaseMessage&&<p role="status">{purchaseMessage}</p>}
-  <p className="muted">Покупки появляются на постоянных местах в указанной комнате.</p>
-  {locationIds.map(location=><section className="shop-room" key={location}>
-   <h3>{locationLabels[location]}</h3>
+ </section>;
+
+ return <section className="shop-screen" aria-labelledby="shop-title">
+  <h1 id="shop-title" className="shop-visually-hidden">Магазин</h1>
+  {purchaseMessage&&<p className="shop-feedback" role="status">{purchaseMessage}</p>}
+  {locationIds.map(location=><Fragment key={location}>
+   <section className="shop-room" aria-labelledby={`shop-room-${location}`}>
+    <h2 className="shop-section-heading" data-location={location} id={`shop-room-${location}`}>
+     {location==='room'?<GameIcon name="room"/>:<span aria-hidden="true">{locationIcons[location]}</span>}
+     {locationLabels[location]}
+    </h2>
    <div className="furniture-catalog">{furnitureCatalog.filter(item=>item.location===location).map(item=>{
     const owned=Boolean(game.furniture[item.id]);
     const needsPet=item.id==='tray'&&!game.dog;
@@ -102,15 +111,17 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
      : locked ? `С уровня ${item.level} · ${rubles(item.price)}`
      : poor ? `Нужно ${rubles(item.price)}`
      : `Купить · ${rubles(item.price)}`;
-    return <article key={item.id}>
+    return <article key={item.id} data-owned={owned||undefined}>
      <ShopFurnitureArt kind={item.id}/>
-     <h4>{item.name}</h4>
+     <h3>{item.name}</h3>
      {item.id==='hallSpeaker'&&<p>Случайный плейлист с плавными переходами. Нажми колонку в зале, чтобы включить или выключить музыку.</p>}
      {activity&&<p>{formatDuration(activity.minutes*60_000)} · ⚡ −{activity.energy} · 🍔 −{activity.food} · 🫧 −{activity.hygiene} · ☺ +{activity.mood}{activity.fitness>0&&` · Физподготовка +${activity.fitness} XP`}</p>}
      <button type="button" disabled={!canShop||buying!==null||owned||needsPet||locked||poor} onClick={()=>void purchase(item.id)}>{buying===item.id?'Покупаем…':label}</button>
     </article>;
    })}</div>
-  </section>)}
+   </section>
+   {location==='room'&&petSection}
+  </Fragment>)}
   <p className="muted">Физподготовка: {game.fitnessXP} XP. Первые 3 тренировки за день дают полный опыт, следующие — половину. Новый день начинается в 00:00 по Москве.</p>
  </section>;
 }

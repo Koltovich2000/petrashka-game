@@ -6,7 +6,6 @@ const controls=[
  '.quick-actions button',
  '.computer-arcade button',
  '.fitting-arrow',
- '.food-arrow',
  '.range-selector button[aria-label="Предыдущее оружие"]',
  '.range-selector button[aria-label="Следующее оружие"]',
  'button[aria-label="Предыдущая страница"]',

@@ -140,7 +140,7 @@ export function playRangeShot(output:AudioNode){
  void rangeShot?.then(buffer=>{
   if(isSoundMuted()||generation!==soundEpoch())return;
   const source=trackSoundSource(audio.createBufferSource());source.buffer=buffer;
-  const volume=audio.createGain();volume.gain.value=.65;
+  const volume=audio.createGain();volume.gain.value=.325;
   source.connect(volume).connect(output);source.onended=()=>{source.disconnect();volume.disconnect();};source.start();
  }).catch(()=>{});
 }

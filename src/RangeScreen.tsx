@@ -12,6 +12,7 @@ import {reactions} from './body';
 import {PixelAvatar,type AvatarLayer} from './PixelAvatar';
 import {getSoundContext,isSoundMuted,prepareRangeShot,playRangeShot} from './sound';
 import {useRangeMotion} from './useRangeMotion';
+import polygonStage from './assets/pastel/polygon-stage.jpg';
 import {limit} from './rangePhysics';
 import {anchorRangeMark,RANGE_BALANCE,freshRange,regrowPart,hitRange,rangePart,type RangePart,type Source} from './rangeDamage';
 import {floorFraction,floorReserve,rangeFloor,resolveContacts,bodyFitScale,type BodyBox,type Contact} from './rangeContacts';
@@ -339,7 +340,7 @@ export function RangeScreen({outfit,wetness,onHairPaint,onSurfacePaint,onSprayEn
 
  function startSpray(event:PointerEvent<HTMLDivElement>){
   if(!spraying||event.button!==0||(event.target as Element).closest('button,.range-piece'))return;
-  if(spray.start(event.pointerId,event.clientX,event.clientY)){
+  if(spray.start(event.pointerId,event.clientX,event.clientY,event.pointerType)){
    event.preventDefault();
    event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -630,24 +631,5 @@ export function RangeScreen({outfit,wetness,onHairPaint,onSurfacePaint,onSprayEn
 }
 
 const RangeBackdrop=memo(function RangeBackdrop(){
- return <svg className="range-backdrop" viewBox="0 0 800 700" preserveAspectRatio="none" aria-hidden="true">
-  <defs>
-   <linearGradient id="range-metal" x2="0" y2="1"><stop stopColor="#141729"/><stop offset="1" stopColor="#393052"/></linearGradient>
-   <radialGradient id="range-light"><stop stopColor="#b287e4" stopOpacity=".4"/><stop offset="1" stopColor="#9671d0" stopOpacity="0"/></radialGradient>
-   <pattern id="range-hazard" width="30" height="30" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="15" height="30" fill="#e5ad44"/><rect x="15" width="15" height="30" fill="#30273e"/></pattern>
-  </defs>
-  <path d="M0 0H800V700H0Z" fill="url(#range-metal)"/>
-  {Array.from({length:7},(_,i)=><g key={i} stroke="#65527e" strokeOpacity=".35"><path d={`M${80+i*110} 0V520M0 ${65+i*65}H800`}/>{[90,250,430].map(y=><circle key={y} cx={85+i*110} cy={y} r="3" fill="#121528"/>)}</g>)}
-  <path d="M0 520H800V700H0Z" fill="#211e36"/>
-  {Array.from({length:9},(_,i)=><path key={i} d={`M${240+i*40} 520 ${-400+i*200} 700M0 ${530+i*i*3}H800`} stroke="#67557f" strokeOpacity=".4"/>)}
-  <path d="M40 0V515M760 0V515" stroke="#101526" strokeWidth="30"/>
-  <path d="M40 35V210M760 35V210" stroke="url(#range-hazard)" strokeWidth="20"/>
-  <path d="M90 660 235 570H565L710 660" fill="none" stroke="url(#range-hazard)" strokeWidth="9"/>
-  {[210,400,590].map(x=><g key={x}><ellipse cx={x} cy="310" rx="150" ry="300" fill="url(#range-light)"/><path d={`M${x-24} 8h48l6 18h-60Z`} fill="#38334e" stroke="#80709c" strokeWidth="3"/><path d={`M${x-23} 27h46`} stroke="#ffe1bd" strokeWidth="5"/></g>)}
-  {[125,685].map(x=><g key={x} stroke="#8a70af" fill="none" opacity=".65"><circle cx={x} cy="320" r="37" strokeWidth="4"/><circle cx={x} cy="320" r="23" strokeWidth="3"/><path d={`M${x-47} 320h94M${x} 273v94`}/><circle cx={x} cy="320" r="5" fill="#a28ac7"/></g>)}
-  <g fill="#9b83ba" fontSize="15" fontFamily="monospace">{[180,160,140,120,100,80].map((n,i)=><g key={n}><path d={`M167 ${110+i*63}h15`} stroke="#9b83ba" strokeWidth="2"/><text x="190" y={115+i*63}>{n}</text></g>)}<text x="610" y="180">ПОЛИГОН</text><text x="605" y="205" fontSize="10">ТЕСТОВАЯ ЗОНА</text></g>
-  <path d="M60 453H142V545H60Z" fill="#302b46" stroke="#776589" strokeWidth="4"/><path d="M60 453H142M60 540H142" stroke="url(#range-hazard)" strokeWidth="12"/>
-  <path d="M660 436H752V499H660ZM702 500V545M674 545H730" fill="#27243d" stroke="#8b73a3" strokeWidth="5"/>
-  <path d="M676 454h58M676 467h40M676 480h49" stroke="#a085c2" strokeWidth="4"/>
- </svg>;
+ return <img className="range-backdrop" src={polygonStage} alt="" draggable={false}/>;
 });

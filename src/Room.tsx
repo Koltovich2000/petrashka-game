@@ -1,6 +1,6 @@
-import hallwayBackground from './assets/bare-hallway.webp';
+import hallwayBackground from './assets/pastel/hallway-stage.jpg';
 import hallBackground from './assets/bare-hall.webp';
-import bathroomBackground from './assets/bare-bathroom.webp';
+import bathroomBackground from './assets/pastel/bathroom-stage.jpg';
 import {useHeldVoice,prepareHeldVoices} from './useHeldVoice';
 import {gameNow} from './gameClock';
 import type {SpeakerControls} from './useSpeaker';
@@ -13,8 +13,9 @@ import {SleepScene} from './SleepScene';
 import {Dog,type DogBallPartner} from './Dog';
 import type {DogMess} from './dogSchedule';
 import {FoodPicture} from './FoodTray';
+import {GameIcon} from './GameIcon';
 import type {FoodId} from './balance';
-import {CeilingLampOff,HallWindow,RoomWindow} from './RoomWindow';
+import {HallWindow,RoomWindow} from './RoomWindow';
 import {roomLighting} from './roomLighting';
 import {RoomObjects} from './RoomObjects';
 import {activities,activityLocation,activityReason,locationLabels,BATH_READY_AT,type ActivityKind,type FurnitureId,type Location} from './activities';
@@ -65,7 +66,7 @@ type Motion={x:number;y:number;vx:number;vy:number;tilt:number;phase:Phase;elaps
 const resting=():Motion=>({x:0,y:0,vx:0,vy:0,tilt:0,phase:'idle',elapsed:0,direction:1});
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 interface Props {
- speaker:SpeakerControls; onComputerReady:(id:string)=>void; statHud:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
+ speaker:SpeakerControls; onComputerReady:(id:string)=>void; tasksControl:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
  game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;
  active:boolean; wallTime:number; hygiene:number; onWake:()=>void; outfit:Outfit; state:string; status:string; speech:string;
@@ -271,8 +272,6 @@ export function Room(p:Props){
  const doorWalking=motion.phase==='door';
  useEffect(()=>{
   if(!bathAction||!p.active||location!=='bathroom')return;
-  const foam=new Image();
-  foam.src='/assets/bath-foam-room.webp';
   const timer=window.setTimeout(()=>setBathArrived(bathAction.id),Math.max(0,bathAction.started+BATH_READY_AT-gameNow()));
   return()=>window.clearTimeout(timer);
  },[bathAction,p.active,location]);
@@ -333,7 +332,8 @@ export function Room(p:Props){
  } as CSSProperties:walkStyle;
  const busy=motion.phase!=='idle';
  const eatingFood=!busy&&!activeAction&&!p.sleeping&&p.state!=='faint'?p.eatenFood:null;
- const avatarPose=sceneWalking||approaching?'walking':toiletPhase==='open'?'idle':dumbbellPhase==='reach'?'dumbbell-reach':dumbbellPhase==='stand'?'dumbbell-stand':eatingFood?'eating':actionKind??motion.phase;
+ const dancing=speaker.playing&&p.active&&!busy&&!activeAction&&!p.sleeping&&!restUntil&&!p.effect&&!eatingFood&&p.state!=='faint';
+ const avatarPose=sceneWalking||approaching?'walking':toiletPhase==='open'?'idle':dumbbellPhase==='reach'?'dumbbell-reach':dumbbellPhase==='stand'?'dumbbell-stand':eatingFood?'eating':dancing?'dancing':actionKind??motion.phase;
  function stepSound(event:AnimationEvent<HTMLElement>){
   if(!p.active||muted||event.animationName!=='leg-step'||!(event.target instanceof SVGElement))return;
   const leg=event.target;
@@ -359,7 +359,7 @@ export function Room(p:Props){
    :'Энергия восстановилась'}</span>
   <button type="button" className="wake-button" onClick={p.onWake}>☀ Разбудить</button>
  </div>}
- <span className="scene-day">День {p.day}</span>
+ <span className="scene-day"><GameIcon name="calendar"/>День {p.day}</span>
  {actionKind==='computer'&&!approaching&&<ComputerScene elapsed={elapsed} wetness={wetness}/>}
  {bathSoaking&&bathAction&&p.active&&p.state!=='faint'&&<BathScene key={bathAction.id} onScrub={()=>p.onWashStroke(bathAction.id)} onFinish={p.onCancelActivity}/>}
  {toiletPhase&&<ToiletScene phase={toiletPhase} active={p.active} muted={muted}/>}
@@ -369,9 +369,8 @@ export function Room(p:Props){
   <span role="timer" aria-label="До конца посещения туалета">{timeLeft}</span>
   <button type="button" className="cancel-activity" onClick={p.onCancelActivity}>Отменить</button>
  </div>}
- {(location==='bathroom'||location==='hallway')&&<CeilingLampOff/>}
  <button className="sound-toggle" aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{setMuted(!muted);muteSound(!muted);if(!muted)stopHitSound();else unlockSound();}}>{muted?'🔇':'🔊'}</button>
- {p.statHud}
+ {p.tasksControl}
  {hasMesses&&<div className="floor-messes">{messPositions.map(point=>{
   const {mess,x,bottom,size}=point;
   const reason=mess?activityReason(p.game,'clean',location,mess.at):cleanupReason;
@@ -406,7 +405,10 @@ export function Room(p:Props){
   <span className="food-crumbs"><i/><i/><i/><i/></span>
  </span>}
  {(!busy||motion.phase==='reacting')&&(['head','belly','legs','right-arm','left-arm','right-foot','left-foot'] as Hit[]).map(part=><span key={part} data-body={part} className={'body-zone zone-'+part} aria-hidden="true"/>)}</button>
- {p.foodTray&&<span className="feed-mouth-target" aria-hidden="true"/>}
+ {!sceneWalking&&p.foodTray&&<>
+  <span className="feed-mouth-target" aria-hidden="true"/>
+  {p.foodTray}
+ </>}
  <HygieneEffects hygiene={p.hygiene}/>
  {actionKind==='computer'&&!approaching&&<span className="screen-spark" aria-hidden="true">✦</span>}
  {motion.phase==='dragging'&&<span className="fright" aria-hidden="true">!</span>}
@@ -415,7 +417,6 @@ export function Room(p:Props){
   <BallScene key={activeAction.id} actor={actor} dogPartner={dogBallPartner} round={activeAction.returns} onReturn={()=>p.onBallReturn(activeAction.id)}/>}
  {!busy&&!p.sleeping&&p.particles.length>0&&<div key={p.effect==='pet'?p.game.cares:p.effect} className={'particles '+p.effect} aria-hidden="true">{p.particles.map((symbol,i)=><span key={i}>{symbol}</span>)}</div>}
  {!busy&&!p.sleeping&&p.gain&&<div className="effect-gain" role="status">{p.gain}</div>}
- {!sceneWalking&&p.foodTray}
  {!sceneWalking&&p.playTray}
  <nav className="locations" aria-label="Локации">{locations.map(l=><button key={l.id} data-guide-location={l.id} aria-pressed={location===l.id} disabled={Boolean(activeAction)||doorWalking||sleepWalking} onClick={()=>select(l.id)}><span aria-hidden="true">{l.icon}</span>{locationLabels[l.id]}</button>)}</nav></section></>;
 }

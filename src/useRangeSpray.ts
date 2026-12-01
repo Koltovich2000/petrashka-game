@@ -12,6 +12,7 @@ type Runoff = {follow:SprayImpact['follow'];age:number};
 const gravity = 700;
 const colors = ['#38b840','#82ee3b','#caff74'];
 const neutralPointer = -1;
+const touchAimOffset = 34;
 
 export function useRangeSpray(stage:RefObject<HTMLDivElement|null>, hit:(x:number,y:number)=>SprayImpact|undefined, onEnd:()=>void, blocked:boolean){
  const [active,setActive]=useState(false);
@@ -19,7 +20,7 @@ export function useRangeSpray(stage:RefObject<HTMLDivElement|null>, hit:(x:numbe
  const shot=useRef<{duration:number;elapsed:()=>number}|null>(null);
  const canvas = useRef<HTMLCanvasElement>(null);
  const gun = useRef<HTMLDivElement>(null);
- const input = useRef<(Point & {id:number;side:number})|null>(null);
+ const input = useRef<(Point & {id:number;side:number;touch:boolean})|null>(null);
  const lastPaint = useRef(-Infinity);
  const frame = useRef(0);
  const previousFrame = useRef(0);
@@ -96,7 +97,8 @@ export function useRangeSpray(stage:RefObject<HTMLDivElement|null>, hit:(x:numbe
   }
   const pressure=Math.min(1,Math.max(0,remaining/2));
   if(aim&&shot.current){
-   const target = {x:aim.x-left,y:aim.y-top};
+   const y=aim.y-top;
+   const target = {x:aim.x-left,y:aim.touch?Math.max(0,y-touchAimOffset):y};
    const from = {x:width*(aim.side<0?.84:.16),y:rangeFloor(height)-12};
    const flight = Math.max(.07,Math.hypot(target.x-from.x,target.y-from.y)/850);
    // Lower pressure makes the jet shorter and lets gravity pull it down.
@@ -188,11 +190,11 @@ export function useRangeSpray(stage:RefObject<HTMLDivElement|null>, hit:(x:numbe
   }
  }
 
- function start(id:number,x:number,y:number){
+ function start(id:number,x:number,y:number,pointerType?:string){
   const arena=stage.current;
   if(!arena||input.current||blocked||document.hidden)return false;
   const rect=arena.getBoundingClientRect();
-  input.current={id,x,y,side:x<rect.left+rect.width*.76?-1:1};
+  input.current={id,x,y,side:x<rect.left+rect.width*.76?-1:1,touch:pointerType==='touch'};
   shotTimer.current=0;
   sound.current=playWaterShot((duration,elapsed)=>{
    if(!input.current)return;

@@ -9,7 +9,9 @@ const onPetrashka=({x,y}:Point)=>((x-.792)/.112)**2+((y-.436)/.122)**2<=1;
 
 export function BathScene({onScrub,onFinish}: {onScrub:()=>void;onFinish:()=>void}) {
  const [rubbing,setRubbing]=useState(false);
- return <><div className="bath-scene-backdrop" aria-hidden="true"/><svg className={`bath-scene-art${rubbing?' bath-rubbing':''}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+ return <><svg className={`bath-scene-art${rubbing?' bath-rubbing':''}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+   <path d="M704 486H815Q829 486 850 497L1000 548V577H862Q846 577 834 569Z" fill="#b9a2df"/>
+   <path d="M792 503Q817 500 840 508L910 531M861 563Q893 558 941 568" fill="none" stroke="#eddbff" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round"/>
    <g className="bath-head-bob">
     <svg x="690" y="325" width="204" height="204" overflow="hidden">
      <AvatarHeadArt className="bath-smile" wetness={4}/>
@@ -34,7 +36,7 @@ export function BathScene({onScrub,onFinish}: {onScrub:()=>void;onFinish:()=>voi
     </g>
    </g>
    <g fill="#f2faff" stroke="#bbd3ed" strokeWidth="2">
-    {[{x:720,r:17},{x:745,r:20},{x:775,r:18},{x:801,r:20},{x:831,r:19},{x:861,r:17}].map(p=><circle key={p.x} cx={p.x} cy={523+(p.x-720)*.16} r={p.r}/>)}
+    {[{x:720,r:15},{x:745,r:20},{x:775,r:18},{x:801,r:20},{x:831,r:19},{x:861,r:17},{x:888,r:14},{x:914,r:16},{x:942,r:15},{x:971,r:12}].map(p=><circle key={p.x} cx={p.x} cy={512+(p.x-720)*.17} r={p.r}/>)}
    </g>
    <g fill="#f5faff66" stroke="#fff" strokeWidth="1.6">
     <circle className="bath-bubble" cx="727" cy="390" r="7"/><circle className="bath-bubble bath-bubble-late" cx="865" cy="370" r="10"/>

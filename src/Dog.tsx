@@ -8,8 +8,20 @@ import {playRoomSound,prepareRoomSound} from './roomSoundEffects';
 
 type DogArtProps={sitting?:boolean;barking?:boolean;barkKey?:number;happy?:boolean;angry?:boolean;preview?:boolean;usingTray?:boolean};
 
+function DogHolidayHat({transform}:{transform?:string}){
+ return <g className="dog-holiday-hat" transform={transform} stroke="#3b2338" strokeWidth="2">
+  <path fill="#d7364e" d="M43 8L42 1 38-4 33-5 29-3 27-6 31-11 38-14 44-13 53-10 60-5 65 0 68 8Z"/>
+  <path fill="#ff6876" stroke="none" d="M33-9L38-12 44-11 54-7 58-3 52-4 45-7 39-9Z"/>
+  <path fill="#9d2548" stroke="none" d="M43 1L41-3 46-5 51 3 61 4 66 8H45Z"/>
+  <path fill="#fff5ec" d="M44 5L51 3H58L65 5 71 8V12L68 14 60 11 52 10 43 12 40 10V7Z"/>
+  <path fill="#e1cce9" stroke="none" d="M43 8L52 7 59 8 68 11 67 12 59 10 52 9 44 11 42 10Z"/>
+  <path fill="#fff7ef" d="M28-11H33L37-8V-4L34-1H29L26-4V-8Z"/>
+  <path fill="#e1cce9" stroke="none" d="M28-6L31-4H35L33-2H29L27-4Z"/>
+ </g>;
+}
+
 export function DogArt({sitting=false,barking=false,barkKey,happy=false,angry=false,preview=false,usingTray=false}:DogArtProps){
- return <svg className="dog-art" viewBox="0 0 84 62" shapeRendering="crispEdges" aria-hidden="true">
+ return <svg className="dog-art" viewBox={preview?'0 -16 84 78':'0 0 84 62'} shapeRendering="crispEdges" aria-hidden="true">
   {usingTray&&<g className="dog-tray-stream" fill="none" strokeLinecap="round">
    <path d="M27 43Q16 45 12 59" stroke="#b97c20" strokeWidth="3.5"/>
    <path d="M27 43Q16 45 12 59" stroke="#ffdf61" strokeWidth="2"/>
@@ -64,6 +76,7 @@ export function DogArt({sitting=false,barking=false,barkKey,happy=false,angry=fa
     :'M67 37L72 35 75 39 76 43 73 46H70L67 43 66 40Z'}/>
    <path fill="#b8516e" stroke="none" d="M70 38H72L74 42H72Z"/>
    <path fill="#f6b985" stroke="none" d="M54 31h2v2h-2zm4 1h2v1h-2z"/>
+   <DogHolidayHat/>
    </g>
   </g>
   {angry&&<path fill="none" stroke="#ff737f" strokeWidth="2.5" d="M30 2V7H24M36 2V7H42M24 13H30V18M42 13H36V18"/>}
@@ -181,6 +194,7 @@ function SleepingDogArt(){
     <path fill="none" d="M61 39L64 42H67L70 39"/>
     <path fill="#3e2839" stroke="none" d="M75 43H80L82 45 80 48H77L74 46Z"/>
     <path fill="#ffda64" strokeWidth="1.5" d="M53 47H57L59 50 57 53H53L51 50Z"/>
+    <DogHolidayHat transform="translate(5 18)"/>
    </g>
   </svg>
   <span className="sleeping-dog-z" aria-hidden="true">z<span>Z</span></span>

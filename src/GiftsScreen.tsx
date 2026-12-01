@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {GiftArtwork,premiumGiftPrice} from './GiftArtwork';
-import {GameIcon} from './GameIcon';
+import {PastelIcon} from './PastelIcon';
 import {starPaymentsAvailable,starPaymentRequest,onTelegramLifecycle,openStarInvoice} from './telegram';
 import {maxGiftWishLength} from './giftWish';
 import './gifts.css';
@@ -152,8 +152,8 @@ export function GiftsScreen({active}:{active:boolean}) {
  const changingPage = Boolean(wall && wall.page !== page);
  return <section className="gifts-screen" aria-labelledby="gifts-title">
   <div className="gifts-header">
-   <h1 id="gifts-title"><GameIcon name="gifts"/>Подарки</h1>
-   <button type="button" className="gold-button gifts-send" onClick={openCatalog} disabled={paying}><GameIcon name="gifts"/>Подарить</button>
+   <h1 id="gifts-title"><PastelIcon name="gifts"/>Подарки</h1>
+   <button type="button" className="gold-button gifts-send" onClick={openCatalog} disabled={paying}><PastelIcon name="gifts"/>Подарить</button>
   </div>
   {!modal && notice && <p className="gifts-notice" role="status">{notice}</p>}
   {wallError && <p className="gifts-notice" role="status">Стенд временно недоступен. <button type="button" onClick={() => setRefresh(value => value + 1)}>Обновить</button></p>}
@@ -178,11 +178,11 @@ export function GiftsScreen({active}:{active:boolean}) {
    {wall?.total === 0 && <p className="gifts-empty">Здесь появятся подарки от зрителей</p>}
    {!wall && !wallError && <p className="gifts-empty" role="status">Загружаем стенд…</p>}
   </div>
-  <nav className="gifts-pages" aria-label="Страницы подарков">
-   <button type="button" aria-label="Предыдущая страница" disabled={!wall || changingPage || page <= 1} onClick={() => setPage(page - 1)}>←</button>
-   <span aria-live="polite">{wall?.page ?? 1} / {wall?.pages ?? 1}</span>
-   <button type="button" aria-label="Следующая страница" disabled={!wall || changingPage || page >= wall.pages} onClick={() => setPage(page + 1)}>→</button>
-  </nav>
+  {wall && wall.pages > 1 && <nav className="gifts-pages" aria-label="Страницы подарков">
+   <button type="button" aria-label="Предыдущая страница" disabled={changingPage || page <= 1} onClick={() => setPage(page - 1)}>←</button>
+   <span aria-live="polite">{wall.page} / {wall.pages}</span>
+   <button type="button" aria-label="Следующая страница" disabled={changingPage || page >= wall.pages} onClick={() => setPage(page + 1)}>→</button>
+  </nav>}
   <dialog ref={dialog} className="gifts-dialog" data-kind={modal?.kind} aria-labelledby="gift-dialog-title"
    onClose={() => {if (!dialog.current?.open) setModal(null);}}
    onCancel={event => {if (paying) event.preventDefault();}}

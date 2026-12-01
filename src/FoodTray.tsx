@@ -1,11 +1,24 @@
 import {rubles} from './money';
-import {useRef, useState, type PointerEvent} from 'react';
+import {useRef, useState, type CSSProperties, type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {FOOD,TUTORIAL, type FoodId} from './balance';
 import {foodReason, type Game} from './game';
+import {PixelIcon} from './PixelIcon';
+import bread from './assets/choices/bread.png';
+import noodles from './assets/choices/noodles.png';
+import burger from './assets/choices/burger.png';
+import lunch from './assets/choices/lunch.png';
+import restaurant from './assets/choices/restaurant.png';
+import sandwich from './assets/choices/free.png';
+
+const pictures:Record<FoodId,string>={bread,noodles,burger,lunch,restaurant,free:sandwich};
+const foodEffects=[
+ {stat:'food',label:'сытости'},
+ {stat:'mood',label:'настроения'},
+ {stat:'health',label:'здоровья'},
+] as const;
 
 type Drag = {id: FoodId; x: number; y: number};
-const dishesPerPage=2;
 
 function touchesMouth(button: HTMLButtonElement, x: number, y: number) {
  const mouth = button.closest('.photo-room')?.querySelector('.feed-mouth-target');
@@ -18,19 +31,16 @@ function touchesMouth(button: HTMLButtonElement, x: number, y: number) {
 
 export function FoodPicture({id}: {id: FoodId}) {
  return <span className="food-picture" aria-hidden="true">
-  {id === 'free' ? '🥪' : <img className={`dish-art-${id}`} src={`/assets/food/${id}.jpg`} alt="" draggable={false}/>}
+  <img src={pictures[id]} alt="" draggable={false}/>
  </span>;
 }
 
 export function FoodTray({game, onFeed}: {game: Game; onFeed: (id: FoodId) => void}) {
  const [drag, setDrag] = useState<Drag | null>(null);
- const [page, setPage] = useState(0);
  const pointer = useRef<number | null>(null);
  const foods = FOOD.filter(item => game.tutorial === 0 ? item.id === 'free'
   : game.tutorial === TUTORIAL.noodles ? item.id === 'noodles'
   : item.id !== 'free' || game.economy.balance < FOOD[0].price);
- const pageCount = Math.ceil(foods.length / dishesPerPage);
- const visiblePage = Math.min(page, pageCount - 1);
 
  function finish(event: PointerEvent<HTMLButtonElement>, id: FoodId) {
   if (pointer.current !== event.pointerId) return;
@@ -41,13 +51,13 @@ export function FoodTray({game, onFeed}: {game: Game; onFeed: (id: FoodId) => vo
 
  const draggedItem = drag && FOOD.find(item => item.id === drag.id);
  return <div className="scene-food scene-feeding" role="group" aria-label="Выбор еды. Перетащи еду к рту Петрашки">
-  <div className="scene-food-grid">
-   {foods.slice(visiblePage*dishesPerPage,(visiblePage+1)*dishesPerPage).map(item => {
+  <div className="scene-food-grid" style={{'--food-rows':Math.ceil(foods.length/2)} as CSSProperties}>
+   {foods.map(item => {
     const reason = foodReason(game, item.id);
     const price = item.id === 'free' ? '0 ₽' : rubles(game.tutorial === TUTORIAL.noodles ? TUTORIAL.noodlePrice : item.price);
-    const effects = [`+${item.food} сытости`, item.mood && `+${item.mood} настроения`,
-     item.health && `+${item.health} здоровья`].filter(Boolean).join(', ');
-    return <button key={item.id} type="button" aria-label={`${item.name}, ${price}, ${effects}`}
+    const effects = foodEffects.filter(({stat})=>item[stat]>0);
+    const effectLabel = effects.map(({stat,label})=>`+${item[stat]} ${label}`).join(', ');
+    return <button key={item.id} type="button" aria-label={`${item.name}, ${price}, ${effectLabel}`}
      title={reason || `${item.name}. ${item.description}`} disabled={Boolean(reason)}
      onClick={event => {if(event.detail===0)onFeed(item.id);}}
      onPointerDown={event => {
@@ -71,16 +81,12 @@ export function FoodTray({game, onFeed}: {game: Game; onFeed: (id: FoodId) => vo
      onLostPointerCapture={event => finish(event, item.id)}>
      <FoodPicture id={item.id}/>
      <strong>{price}</strong>
-     <small>+{item.food} 🍽{item.mood > 0 && ` · +${item.mood} ☺`}{item.health > 0 && ` · +${item.health} ♥`}</small>
+     <small className="food-effects" aria-hidden="true">
+      {effects.map(({stat})=><span key={stat}>+{item[stat]}<PixelIcon kind={stat}/></span>)}
+     </small>
     </button>;
    })}
   </div>
-  {pageCount>1&&<div className="food-pages">
-   <button type="button" className="food-arrow" aria-label="Предыдущие блюда"
-    disabled={visiblePage===0||!!drag} onClick={()=>setPage(visiblePage-1)}>‹</button>
-   <button type="button" className="food-arrow" aria-label="Следующие блюда"
-    disabled={visiblePage===pageCount-1||!!drag} onClick={()=>setPage(visiblePage+1)}>›</button>
-  </div>}
   {drag && draggedItem && createPortal(
    <span className="food-drag"
     aria-hidden="true" style={{left: drag.x, top: drag.y}}><FoodPicture id={draggedItem.id}/></span>, document.body,

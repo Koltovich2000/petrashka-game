@@ -4,6 +4,7 @@ import {GameIcon} from './GameIcon';
 import {PixelAvatar} from './PixelAvatar';
 import {rubles} from './economy';
 import type {HairWetness} from './hair';
+import './wardrobe-screen.css';
 
 interface Props {
  closet:Closet;
@@ -36,7 +37,7 @@ export function Wardrobe({closet,balance,level,wetness,onSelect}:Props){
  return <section className="wardrobe-screen" aria-label="Гардероб">
   <div className="screen-heading"><h1><GameIcon name="wardrobe"/> Гардероб</h1></div>
   <div className="wardrobe-preview"><PixelAvatar outfit={outfit} wetness={wetness}/><button className="fitting-arrow previous" aria-label="Предыдущая вещь" disabled={!fittingItems.length} onClick={()=>browse(-1)}>‹</button><button className="fitting-arrow next" aria-label="Следующая вещь" disabled={!fittingItems.length} onClick={()=>browse(1)}>›</button></div>
-  <nav className="wardrobe-tabs" aria-label="Категории одежды">{categoryKeys.map(key=><button key={key} aria-pressed={category===key} onClick={()=>{setCategory(key);setPreview(null);}}><GameIcon name={icons[key]}/>{names[key]}</button>)}</nav>
+  <nav className="wardrobe-tabs" aria-label="Категории одежды">{categoryKeys.map(key=><button key={key} aria-pressed={category===key} onClick={()=>{setCategory(key);setPreview(null);}}><GameIcon name={icons[key]}/><span>{names[key]}</span></button>)}</nav>
   <div className="wardrobe-caption"><h2>{categories[category]}</h2>{worn!==defaultOutfit[category]&&<button onClick={()=>{onSelect(category,defaultOutfit[category]);setPreview(null);}}>{removable?'Снять':'Вернуть базовые'}</button>}</div>
   <div className="clothes-grid">{items.map(item=>{
    const {index}=item;

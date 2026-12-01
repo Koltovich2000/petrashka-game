@@ -1,12 +1,14 @@
-import {activities,activityReason,computerRunEnergy,BALL_RETURN_GAIN,type ActivityKind,type FurnitureId,type Location} from './activities';
-import {useEffect,useId,useRef,useState,type CSSProperties,type RefObject} from 'react';
+import {activityReason,type ActivityKind,type FurnitureId,type Location} from './activities';
+import {useEffect,useId,useRef,useState,type CSSProperties,type ReactNode,type RefObject} from 'react';
 import {blocked,statLimit,feeling,gameDay,foodReason,hygieneMessage,type Action,type Game,type Stat} from './game';
 import {BALANCE,TUTORIAL,type FoodId} from './balance';
 import {beds} from './property';
 import {FoodTray} from './FoodTray';
 import {Room} from './Room';
 import type {SpeakerControls} from './useSpeaker';
-import {GameIcon} from './GameIcon';
+import {PastelIcon} from './PastelIcon';
+import ballArt from './assets/choices/ball.png';
+import computerArt from './assets/choices/computer.png';
 import {dogHungerLimit,dogSatiety,dogShelterAfter} from './dogSchedule';
 import {formatDuration,remainingTime} from './duration';
 import {TutorialSpotlight} from './TutorialGuide';
@@ -18,7 +20,7 @@ export const stats:{key:Stat;label:string;icon:string;color:string}[]=[
  {key:'health',label:'Здоровье',icon:'♥',color:'#ed526b'},
  {key:'food',label:'Сытость',icon:'🍔',color:'#ffbe4d'},
  {key:'mood',label:'Настроение',icon:'☺',color:'#9bd65a'},
- {key:'energy',label:'Энергия',icon:'ϟ',color:'#ffc05a'},
+ {key:'energy',label:'Энергия',icon:'ϟ',color:'#ce69ef'},
  {key:'hygiene',label:'Гигиена',icon:'🫧',color:'#61c9ee'},
 ];
 const formatAmount=new Intl.NumberFormat('ru-RU');
@@ -38,7 +40,7 @@ const actions=[
  ['feed','Покормить'],['play','Поиграть'],
 ] as const;
 export type CareMode=typeof actions[number][0];
-const playOptions=[{id:'ball',name:'Мячик'},{id:'computer',name:'Компьютер'}] as const;
+const playOptions=[{id:'ball',name:'Мячик',art:ballArt},{id:'computer',name:'Компьютер',art:computerArt}] as const;
 function careGuide(game:Game,location:Location,feeding:boolean){
  if(game.tutorial===TUTORIAL.sandwich||game.tutorial===TUTORIAL.noodles){
   if(!feeding)return {target:'[data-guide-feed]',text:'Нажми «Покормить»'};
@@ -61,15 +63,15 @@ function careGuide(game:Game,location:Location,feeding:boolean){
 interface Props {
  onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;onFeedDog:()=>void;
- onTasks:()=>void; speaker:SpeakerControls; onComputerReady:(id:string)=>void;
+ onTasks:()=>void; speaker:SpeakerControls; onComputerReady:(id:string)=>void; adminControls?:ReactNode;
  location:Location;onLocationChange:(location:Location)=>void; active:boolean; wallTime:number; game:Game; outfit:Outfit; effect:string; gain:string; eatenFood:FoodId|null;
  motionBusy:boolean; interact:(action:Action,food?:FoodId)=>void; setMotionBusy:(busy:boolean)=>void; onWake:()=>void;
  guideRoot?:RefObject<HTMLDivElement|null>;
 }
 
-export function HomeScreen({location,onLocationChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onTasks,speaker,onComputerReady,guideRoot}:Props){
+export function HomeScreen({location,onLocationChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
- const [openStat,setOpenStat]=useState<Stat|null>(null);
+ const [openStat,setOpenStat]=useState<Stat|'dog'|null>(null);
  const statDeck=useRef<HTMLElement>(null);
  const statHintId=useId();
  const [recovering,setRecovering]=useState<Set<Stat>>(()=>new Set());
@@ -149,72 +151,70 @@ export function HomeScreen({location,onLocationChange,active,wallTime,game,outfi
  const playReason=playOptions.map(({id})=>activityReason(game,id));
  const playTray=mode==='play'&&!game.roomAction&&<div className="scene-food scene-play" role="group" aria-label="Выбор игры">
   <div className="scene-food-grid">
-   {playOptions.map(({id,name},index)=>{
+   {playOptions.map(({id,name,art},index)=>{
     const reason=playReason[index];
-    const option=activities[id];
     return <button key={id} type="button" disabled={motionBusy||Boolean(reason)} title={reason||name} onClick={()=>{onActivity(id);setMode(null);}}>
-     <span className="food-picture"><GameIcon name={id}/></span><strong>{name}</strong>
-     <small>{id==='ball'?`+${BALL_RETURN_GAIN} ☺ за возврат · −${option.energy} ⚡`:`Игры · −${computerRunEnergy} ⚡ за попытку`}</small>
+     <span className="food-picture" aria-hidden="true"><img src={art} alt="" draggable={false}/></span><strong>{name}</strong>
      {reason&&<span className="play-reason">{reason}</span>}
     </button>;
    })}
   </div>
  </div>;
  const taskReward=Boolean(game.dailyRewards?.length);
- const statHud=<section ref={statDeck} className="stat-deck" aria-label="Показатели Петрашки">
-  {stats.map(({key,label,color})=>{
-   const value=`${Math.floor(game[key])}%`;
-   const open=openStat===key;
-   return <div className="stat-entry" key={key}>
-    <button type="button" className="stat-card" aria-label={`${label} ${value}`} aria-expanded={open}
-     aria-controls={open?statHintId:undefined} aria-describedby={open?statHintId:undefined}
-     data-recovering={recovering.has(key)||undefined} style={{'--stat-color':color} as CSSProperties}
-     onClick={()=>setOpenStat(current=>current===key?null:key)}>
-     <PixelIcon kind={key}/><strong aria-hidden="true">{value}</strong>
-     <progress aria-hidden="true" value={game[key]} max={statLimit(game,key)}/>
-    </button>
-    {open&&<div className="stat-hint" id={statHintId} role="status">
-     <strong>{label}</strong><span>{statExplanation(key,game)}</span>
-    </div>}
-   </div>;
-  })}
-  <button type="button" className="player-tasks" aria-label={taskReward?'Ежедневные задания, есть награда':'Ежедневные задания'}
-   onClick={()=>{setOpenStat(null);onTasks();}}>
-   <GameIcon name="tasks"/>
-   {taskReward&&<span className="task-reward-mark" aria-hidden="true">✓</span>}
-  </button>
- </section>;
+ const statDetails=stats.find(({key})=>key===openStat);
+ const displayedStats=dogFoodLevel===null?stats:[...stats,{key:'dog' as const,label:'Сытость собаки',color:'#ffc06d'}];
+ const tasksControl=<button type="button" className="player-tasks" aria-label={taskReward?'Ежедневные задания, есть награда':'Ежедневные задания'}
+  onClick={()=>{setOpenStat(null);onTasks();}}>
+  <PastelIcon name="tasks"/>
+  {taskReward&&<span className="task-reward-mark" aria-hidden="true">✓</span>}
+ </button>;
  return <div className="home-layout">
-  <Room onComputerReady={onComputerReady} speaker={speaker} statHud={statHud} playTray={playTray} location={location} onLocationChange={onLocationChange} onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
-  {dogCare&&dogFoodLevel!==null&&<section className="dog-care-panel" aria-label="Уход за собакой">
-   <div><strong>{dogCare.name?<><bdi>{dogCare.name}</bdi> · сытость</>:'Сытость собаки'} {dogFoodLevel}%</strong>
-    <progress aria-label="Сытость собаки" value={dogFoodLevel} max={100}/>
-    {dogFoodLevel<=50&&<small className="dog-care-warning" data-hungry={dogFoodLevel===0||undefined}>
-     {dogFoodLevel===0?'Покорми собаку. До приюта ':'Пора приготовить корм. До голода '}
-     <span role="timer">{remainingTime(dogCare.lastFedAt+(dogFoodLevel===0?dogShelterAfter:dogHungerLimit),game.updated)}</span>
-    </small>}
-   </div>
-   <button type="button" disabled={!dogFood||dogFoodLevel===100} onClick={onFeedDog}>
-    {dogFood?`Дать корм · ${dogFood} порц.`:'Корм в магазине'}
-   </button>
-  </section>}
+  <section ref={statDeck} className="stat-deck" aria-label="Показатели" data-dog={dogFoodLevel!==null||undefined}>
+   {displayedStats.map(({key,label,color})=>{
+    const value=key==='dog'?dogFoodLevel??0:game[key];
+    const open=openStat===key;
+    return <button key={key} type="button" className="stat-card" aria-label={`${label} ${Math.floor(value)}%`} aria-expanded={open}
+     aria-controls={open?statHintId:undefined} aria-describedby={open?statHintId:undefined}
+     data-recovering={(key!=='dog'&&recovering.has(key))||undefined} style={{'--stat-color':color} as CSSProperties}
+     onClick={()=>setOpenStat(current=>current===key?null:key)}>
+     <PixelIcon kind={key}/><strong aria-hidden="true">{Math.floor(value)}%</strong>
+     <progress aria-hidden="true" value={value} max={key==='dog'?100:statLimit(game,key)}/>
+    </button>;
+   })}
+   {statDetails&&<div className="stat-hint" id={statHintId} role="status">
+    <strong>{statDetails.label}</strong><span>{statExplanation(statDetails.key,game)}</span>
+   </div>}
+   {openStat==='dog'&&dogCare&&dogFoodLevel!==null&&<div className="stat-hint dog-care-panel" id={statHintId} role="group" aria-label="Уход за собакой">
+    <div><strong>{dogCare.name?<><bdi>{dogCare.name}</bdi> · сытость</>:'Сытость собаки'} {dogFoodLevel}%</strong>
+     {dogFoodLevel<=50&&<small className="dog-care-warning" data-hungry={dogFoodLevel===0||undefined}>
+      {dogFoodLevel===0?'Покорми собаку. До приюта ':'Пора приготовить корм. До голода '}
+      <span role="timer">{remainingTime(dogCare.lastFedAt+(dogFoodLevel===0?dogShelterAfter:dogHungerLimit),game.updated)}</span>
+     </small>}
+    </div>
+    <button type="button" disabled={!dogFood||dogFoodLevel===100} onClick={onFeedDog}>
+     {dogFood?`Дать корм · ${dogFood} порц.`:'Корм в магазине'}
+    </button>
+   </div>}
+  </section>
+  <Room onComputerReady={onComputerReady} speaker={speaker} tasksControl={tasksControl} playTray={playTray} location={location} onLocationChange={onLocationChange} onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
   {!game.dog&&game.dogCare?.diedAt!=null&&<p className="dog-care-panel" role="status">Собака умерла от голода. В магазине можно приютить нового питомца.</p>}
   <section className="quick-care" aria-label="Действия">
    <div className="quick-actions">
     {actions.map(([key,label])=>{
      const reason=key==='play'?(playReason[0]===playReason[1]?playReason[0]:''):blocked(game,key);
-     return <button key={key} data-guide-feed={key==='feed'||undefined}
+     return <button key={key} data-action={key} data-guide-feed={key==='feed'||undefined}
       aria-pressed={mode===key} disabled={motionBusy||Boolean(reason)}
       title={reason||label} onClick={()=>setMode(mode===key?null:key)}>
-      <GameIcon name={key}/><strong>{label}</strong>{reason&&<small>{reason}</small>}
+      <PastelIcon name={key}/><strong>{label}</strong>{reason&&<small>{reason}</small>}
      </button>;
     })}
     {!sleeping&&game.tutorial===TUTORIAL.done&&
-     <button type="button" className="sleep-start" disabled={Boolean(blocked(game,'sleep'))}
+     <button type="button" className="sleep-start" data-action="sleep" disabled={Boolean(blocked(game,'sleep'))}
       title={game.roomAction?'Прервать занятие и лечь спать':'Уложить Петрашку спать'} onClick={()=>execute('sleep')}>
-      <GameIcon name="sleep"/><strong>Спать</strong>{game.roomAction&&<small>Прервёт занятие</small>}
+      <PastelIcon name="sleep"/><strong>Спать</strong>{game.roomAction&&<small>Прервёт занятие</small>}
      </button>}
    </div>
+   {adminControls&&<div className="quick-admin">{adminControls}</div>}
   </section>
   {guideRoot&&active&&game.tutorial<TUTORIAL.done&&<TutorialSpotlight
    root={guideRoot} step={careGuide(game,location,mode==='feed'&&!blocked(game,'feed'))}/>}

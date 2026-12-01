@@ -1,4 +1,3 @@
-.player-tasks .game-icon{width:24px;height:24px}
 .world-events{display:grid;gap:4px;padding:4px max(8px,var(--app-safe-right)) 4px max(8px,var(--app-safe-left));width:min(100%,920px);margin-inline:auto}
 .world-events:has(.poll-dialog[open]){padding:0}
 .world-events:has(.poll-dialog[open])>:is(.world-paused,.world-poll-button){display:none}
@@ -76,10 +75,6 @@
 .poll-meta span{display:flex;align-items:center;justify-content:center;gap:4px;flex:1}
 .poll-meta span+span{border-left:1px solid #56659c}
 .poll-meta time{white-space:nowrap}
-.modern .stat-deck button.player-tasks:not(.mascot){
- position:relative;overflow:visible;pointer-events:auto;justify-self:start;
- display:grid;place-items:center;width:36px;height:36px;padding:0;margin-top:2px
-}
 .task-reward-mark{position:absolute;z-index:1;top:-3px;right:-4px;display:grid;place-items:center;
  width:16px;height:16px;border:1px solid #142511;border-radius:50%;background:#9be488;color:#152e1a;font:700 12px/1 system-ui}
 .past-task-rewards{display:grid;gap:8px;list-style:none;padding:0}

@@ -6,6 +6,10 @@ import kitchen from './assets/shop/kitchen.jpg';
 import lighting from './assets/shop/lighting.jpg';
 import fitness from './assets/shop/fitness.jpg';
 import bathroom from './assets/shop/bathroom.jpg';
+import roomPlant from './assets/shop/room-plant.jpg';
+import roomRug from './assets/shop/room-rug.jpg';
+
+const roomPictures:Partial<Record<FurnitureId,string>>={roomPlant,roomRug};
 
 const sheets={
  hallway:{url:hallway,width:1165,height:1350},
@@ -35,8 +39,12 @@ const previews:Partial<Record<FurnitureId,Preview>>={
 
 export function ShopFurnitureArt({kind}:{kind:FurnitureId}){
  const id=useId();
+ const roomPicture=roomPictures[kind];
+ if(roomPicture)return <div className="shop-furniture-preview">
+  <img className="shop-room-picture" src={roomPicture} alt="" width={913} height={kind==='roomPlant'?277:276} decoding="async" draggable={false}/>
+ </div>;
  const preview=previews[kind];
- if(!preview)return <div className="shop-furniture-preview"><FurnitureArt kind={kind} fit/></div>;
+ if(!preview)return <div className="shop-furniture-preview shop-furniture-floor"><FurnitureArt kind={kind} fit/></div>;
  const {url,width,height}=sheets[preview.sheet];
  const [x,y,w,h]=preview.bounds;
  const horizontal=id+'-horizontal',vertical=id+'-vertical',crop=id+'-crop';

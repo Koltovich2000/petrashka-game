@@ -54,7 +54,7 @@ export function Intro({index,onNext,onFinish,error,requireName,renaming,nameErro
         <p>{scene.description}</p>
       </section>}
       <button className={illustrated?'intro-image-next':'intro-fallback-next'} style={{top:scene.buttonTop}}
-        onClick={onNext} aria-label="Далее">{illustrated?null:'Далее'}</button>
+        onClick={onNext}>Далее</button>
     </div>
     {error&&<p role="alert">{error}</p>}
   </main>;
