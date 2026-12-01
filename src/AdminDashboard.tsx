@@ -1,6 +1,6 @@
 import {displayMoney,storedMoney,moneyScale} from './money';
 import {useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {adminLabels,statKeys,type PlayerStat,type StatLimitRanges,type AdminField,type AdminGift,type AdminJournalEntry,type AdminValues,type PlayerDetails,type PlayerSummary} from './adminTypes';
+import {adminLabels,statKeys,type PlayerStat,type StatLimits,type AdminField,type AdminGift,type AdminJournalEntry,type AdminValues,type PlayerDetails,type PlayerSummary} from './adminTypes';
 import {rubles} from './economy';
 import {maxGiftWishLength} from './giftWish';
 import {GiftArtwork} from './GiftArtwork';
@@ -17,7 +17,7 @@ type PlayerCommand={kind:'edit';values:AdminValues}|{kind:'credit';amount:number
 type GiftCommand={kind:'edit';anonymous?:boolean;wish?:string}|{kind:'move';position:number}|{kind:'remove'|'reset'};
 type Request=<T>(path:string,body?:object,signal?:AbortSignal)=>Promise<T>;
 type BulkCommand={fields:PlayerStat[];delta:number};
-type ChangeAll=(command:BulkCommand)=>Promise<{affected:number;total:number}>;
+type ChangeAll=(command:BulkCommand)=>Promise<{changed:boolean}>;
 type ChangePlayer=(id:string,command:PlayerCommand)=>Promise<PlayerDetails>;
 const fields=Object.keys(adminLabels) as AdminField[];
 const sectionLabels={players:'Игроки',gifts:'Подарки',journal:'Журнал',world:'Управление'} as const;
@@ -77,7 +77,7 @@ function Feedback({error,reload,children}:{error:string;reload:()=>void;children
 }
 
 function BulkStats({request,changeAll}:{request:Request;changeAll:ChangeAll}){
- const ranges=useResource<StatLimitRanges>(request,'/players/stat-limits');
+ const limits=useResource<StatLimits>(request,'/players/stat-limits');
  const [selected,setSelected]=useState<PlayerStat[]>([...statKeys]);
  const [direction,setDirection]=useState(-1);
  const [points,setPoints]=useState('10');
@@ -87,30 +87,28 @@ function BulkStats({request,changeAll}:{request:Request;changeAll:ChangeAll}){
   event.preventDefault();setNotice('');
   void mutation.run(async()=>{
    const result=await changeAll({fields:statKeys.filter(field=>selected.includes(field)),delta:direction*Number(points)});
-   setNotice(`Изменены лимиты у ${result.affected} из ${result.total} игроков.`);ranges.reload();
+   setNotice(result.changed?'Лимиты для всех игроков обновлены.':'Лимиты уже достигли предела.');
+   limits.reload();
   });
  }
  return <details className="admin-bulk">
   <summary>Лимиты характеристик всех игроков</summary>
   <form className="admin-edit" onSubmit={submit}>
    <fieldset disabled={mutation.busy}><legend>Текущие лимиты</legend>
-    {statKeys.map(field=>{
-     const range=ranges.data?.[field];
-     return <label key={field} className="admin-checkbox">
+    {statKeys.map(field=><label key={field} className="admin-checkbox">
       <input type="checkbox" checked={selected.includes(field)} onChange={e=>setSelected(e.target.checked?[...selected,field]:selected.filter(key=>key!==field))}/>
-      <span>{adminLabels[field]}{range&&<small className="admin-stat-limit">{range.min===range.max?`${range.min}%`:`${range.min}–${range.max}%`}</small>}</span>
-     </label>;
-    })}
+      <span>{adminLabels[field]}{limits.data&&<small className="admin-stat-limit">{limits.data[field]}%</small>}</span>
+     </label>)}
    </fieldset>
-   <Feedback error={ranges.error} reload={ranges.reload}>
-    {!ranges.data?<p role="status">Загружаем лимиты…</p>:!ranges.data.health&&<p>Нет игроков.</p>}
+   <Feedback error={limits.error} reload={limits.reload}>
+    {!limits.data&&<p role="status">Загружаем лимиты…</p>}
    </Feedback>
    <label>Действие<select value={direction} disabled={mutation.busy} onChange={e=>setDirection(Number(e.target.value))}>
     <option value={-1}>Снизить</option><option value={1}>Повысить</option>
    </select></label>
    <label>На сколько пунктов<input type="number" inputMode="numeric" min={1} max={Number.MAX_SAFE_INTEGER} step={1}
     required value={points} disabled={mutation.busy} onChange={e=>setPoints(e.target.value)}/></label>
-   <button type="submit" disabled={mutation.busy||!ranges.data?.health||!selected.length||Number(points)<=0}>
+   <button type="submit" disabled={mutation.busy||!limits.data||!selected.length||Number(points)<=0}>
     {direction<0?'Снизить':'Повысить'} всем{Number(points)>0&&` на ${points}`}
    </button>
    {notice&&<p role="status">{notice}</p>}{mutation.error&&<p role="alert">{mutation.error}</p>}
@@ -192,12 +190,11 @@ function PlayerForm({player,changePlayer,onSave,reload}:{player:PlayerDetails;ch
     const economy=field==='balance'||field==='xp';
     return <label key={field}>{adminLabels[field]}{field==='balance'?' (₽)':field==='xp'?' (XP)':' (%)'}
      {!economy&&<small className="admin-stat-limit">Лимит {player.limits[field]}%</small>}
-     <input type="number" inputMode="numeric" required min={0} step={field==='balance'?moneyScale:1} max={Number.MAX_SAFE_INTEGER}
+     <input type="number" inputMode="numeric" required min={0} step={field==='balance'?moneyScale:1} max={economy?Number.MAX_SAFE_INTEGER:player.limits[field]}
       disabled={mutation.busy||(!economy&&field==='health'&&player.hospitalized)}
       value={draft[field]??Math.floor(field==='balance'?displayMoney(player.values[field]):player.values[field])} onChange={event=>setDraft({...draft,[field]:event.target.value})}/>
     </label>;
    })}</div>
-   <small>Если ввести значение выше личного лимита, лимит тоже повысится.</small>
    <button type="submit" disabled={mutation.busy||!Object.keys(draft).length}>Сохранить параметры</button>
   </form>
   <form className="admin-credit" onSubmit={event=>submit(event,{kind:'credit',amount:storedMoney(Number(amount))})}>

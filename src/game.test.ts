@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fresh,advance,act,adoptDog,parseSave,feeling,beginTutorial,feed,wake,rest,foodReason,hygieneStage,blocked,cancelActivity,recordFloorMess,KEY,setAdminStat,setStatLimit,statLimit,type Game} from './game';
+import {fresh,advance,act,adoptDog,parseSave,feeling,beginTutorial,feed,wake,rest,foodReason,hygieneStage,blocked,cancelActivity,recordFloorMess,KEY,setAdminStat,applyStatLimits,statLimit,type Game} from './game';
+import {defaultStatLimits} from './adminTypes';
 import {applyClothing} from './economy';
 import {TUTORIAL,xpProgress,levelRequirement} from './balance';
 test('пять нужд: точный десятиминутный тик и дробные остатки',()=>{
@@ -13,14 +14,15 @@ test('8 часов офлайн: снижение сытости и энерги
  assert.deepEqual([s.food,s.energy,s.mood,s.hygiene],[44,54,56,56]);
 });
 test('сниженные лимиты сохраняются и ограничивают восстановление во сне и поглаживание',()=>{
- const g={...fresh(0),energy:40};
- setStatLimit(g,'energy',60);
- setStatLimit(g,'mood',45);
+ const g=applyStatLimits({...fresh(0),energy:40},{...defaultStatLimits,energy:60,mood:45});
  const loaded=parseSave(JSON.stringify(g),0);
  assert.equal(statLimit(loaded,'energy'),60);
  assert.equal(loaded.energy,40);
  assert.equal(advance(act(loaded,'sleep',0),2*3_600_000).energy,60);
  assert.equal(act(loaded,'pet',0).mood,45);
+ setAdminStat(loaded,'energy',999);
+ assert.equal(loaded.energy,60);
+ assert.equal(statLimit(loaded,'energy'),60);
 });
 test('офлайн ограничен 12 часами, повторный вход не повторяет расход',()=>{
  const s=advance(fresh(0),24*3600000,true);assert.equal(s.food,46);
@@ -610,10 +612,11 @@ test('изменения админ-панели применяются толь
  assert.equal(updated.economy.balance,1729);
 });
 
-test('личный максимум характеристики переживает уход, расход и загрузку сохранения',()=>{
- const boosted=runGameCommand(fresh(0),{kind:'admin',values:{food:110}},0,'room',true);
- const loaded=parseSave(JSON.stringify(boosted),600000);
- assert.equal(loaded.food,109.25);
+test('характеристики расходуются и восстанавливаются в пределах нового общего максимума',()=>{
+ const game=applyStatLimits(fresh(0),{...defaultStatLimits,food:110});
+ const loaded=parseSave(JSON.stringify(game),600000);
+ assert.equal(loaded.food,99.25);
+ assert.equal(statLimit(loaded,'food'),110);
  assert.equal(feed(loaded,'free',600000).food,110);
  assert.equal(feed(fresh(0),'free',0).food,100);
 });

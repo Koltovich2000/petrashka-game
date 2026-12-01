@@ -1,4 +1,10 @@
+import {defaultStatLimits} from '../src/adminTypes.ts';
+
 export const worldTables=`
+ CREATE TABLE IF NOT EXISTS petrashka_stat_limits (
+  id INTEGER PRIMARY KEY CHECK(id=1), limits TEXT NOT NULL
+ );
+ INSERT INTO petrashka_stat_limits(id,limits) VALUES(1,'{}') ON CONFLICT(id) DO NOTHING;
  CREATE TABLE IF NOT EXISTS petrashka_game_messages (
   id TEXT PRIMARY KEY, admin_id TEXT NOT NULL, text TEXT NOT NULL, created_at BIGINT NOT NULL
  );
@@ -26,6 +32,9 @@ export const worldTables=`
   votes INTEGER NOT NULL, admin_id TEXT NOT NULL, updated_at BIGINT NOT NULL,
   PRIMARY KEY(poll_id,choice)
  )`;
+
+export const readStatLimits='SELECT limits FROM petrashka_stat_limits WHERE id=1';
+export const decodeStatLimits=limits=>({...defaultStatLimits,...JSON.parse(limits)});
 
 const lastPoll=`SELECT p.*, c.poll_id AS control_id, c.pause_started_at, c.closed_at, r.poll_id AS removed_id
  FROM petrashka_polls p LEFT JOIN petrashka_poll_control c ON c.poll_id=p.id

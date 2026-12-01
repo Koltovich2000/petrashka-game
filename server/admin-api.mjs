@@ -88,7 +88,7 @@ export function createAdminApi({botToken,admins,game,gifts}){
      if(search.length>80||search.includes('\0'))return reply(res,400,{error:'invalid_search'});
      return reply(res,200,await game.players(search,page));
     }
-    if(path==='/api/admin/players/stat-limits')return reply(res,200,await game.statLimitRanges());
+    if(path==='/api/admin/players/stat-limits')return reply(res,200,await game.statLimits());
     if(player){
      const found=await game.player(player);
      return found?reply(res,200,{player:found}):reply(res,404,{error:'player_not_found'});

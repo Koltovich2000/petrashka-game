@@ -3,7 +3,8 @@ import {dirname} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import pg from 'pg';
 import {characterNameKey,parseCharacterName} from '../src/characterName.ts';
-import {worldStore,worldTables} from './world-store.mjs';
+import {minimumStatLimit} from '../src/adminTypes.ts';
+import {decodeStatLimits,readStatLimits,worldStore,worldTables} from './world-store.mjs';
 import {notificationStore,notificationTables} from './notification-store.mjs';
 
 const tables=`
@@ -32,7 +33,10 @@ const writeRoadRecord=`INSERT INTO petrashka_road_records(player_id,distance,ach
  ON CONFLICT(player_id) DO UPDATE SET distance=excluded.distance,achieved_at=excluded.achieved_at
  WHERE excluded.distance>petrashka_road_records.distance`;
 
-const readPlayer='SELECT id, state, display_name, last_seen_at, character_name_key FROM petrashka_players WHERE id=?';
+const playerColumns='id, state, display_name, last_seen_at, character_name_key';
+const readPlayer=`SELECT ${playerColumns} FROM petrashka_players WHERE id=?`;
+const playerWithLimits=`SELECT ${playerColumns}, (${readStatLimits}) AS shared_limits FROM petrashka_players WHERE id=?`;
+const writeStatLimits='UPDATE petrashka_stat_limits SET limits=? WHERE id=1';
 const writePlayer=`UPDATE petrashka_players SET state=?, last_seen_at=
  CASE WHEN last_seen_at<? THEN ? ELSE last_seen_at END WHERE id=?`;
 const nameIndex='petrashka_players_character_name_unique';
@@ -77,8 +81,23 @@ function alreadyApplied(action,row,audit){
  return true;
 }
 
-function bulkDetails(action,affected,total){
- return {kind:'adjust',target:'limit',...JSON.parse(action.request),affected,total,changes:{}};
+function limitAdjustment(action,row){
+ const {fields,delta}=JSON.parse(action.request);
+ const previous=decodeStatLimits(row.limits);
+ const limits={...previous};
+ const changes={};
+ for(const field of fields){
+  const before=previous[field];
+  const after=Math.max(minimumStatLimit,before+delta);
+  if(!Number.isSafeInteger(after))throw Object.assign(new Error('Stat limit overflow'),{status:409,code:'stat_limit'});
+  limits[field]=after;
+  if(before!==after)changes[field]={before,after};
+ }
+ return {previous,limits,changed:Object.keys(changes).length>0,changes,fields,delta};
+}
+
+function bulkDetails({fields,delta,changes,changed},total){
+ return {kind:'adjust',target:'limit',fields,delta,affected:changed?total:0,total,changes,changed};
 }
 function roadEntry(row,place,self){
  let name;
@@ -99,11 +118,10 @@ function playerQueries(query,change,changeAll,close,world,notifications,sqlite=f
      last_seen_at=CASE WHEN petrashka_players.last_seen_at<excluded.last_seen_at
       THEN excluded.last_seen_at ELSE petrashka_players.last_seen_at END`,[id,displayName,at]);
   },
-  async player(id){return (await query(readPlayer,[id]))[0];},
-  async statLimitConfigs(){
-   const extract=sqlite?"CASE WHEN json_valid(state) THEN state -> '$.statLimits' END"
-    :"CAST(CAST(NULLIF(state, '') AS jsonb) -> 'statLimits' AS TEXT)";
-   return query(`SELECT DISTINCT ${extract} AS limits FROM petrashka_players`,[]);
+  async player(id){return (await query(playerWithLimits,[id]))[0];},
+  async statLimits(){
+   const [row]=await query(readStatLimits,[]);
+   return decodeStatLimits(row.limits);
   },
   async roadRanking(id,page){
    const [count]=await query('SELECT COUNT(*) AS total FROM petrashka_road_records',[]);
@@ -206,13 +224,16 @@ async function openPostgres(url){
     if(action){
      // Serialize retries by one administrator before locking the target profile.
      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[action.adminId,action.id]);
-    }else if(!existingOnly)await run(addPlayer,id);
+    }
+    // Take the limits lock first so a bulk change cannot race a player write.
+    const [{limits}]=(await run(readStatLimits+' FOR SHARE')).rows;
+    if(!action&&!existingOnly)await run(addPlayer,id);
     const row=(await run(readPlayer+' FOR UPDATE',id)).rows[0];
     if(!row||existingOnly&&!row.state){await client.query('COMMIT');return null;}
     if(action&&alreadyApplied(action,row,(await run(readAction,action.adminId,action.id)).rows[0])){
      await client.query('COMMIT');return row.state?JSON.parse(row.state):null;
     }
-    const {state,events,details,nameKey,roadRecord}=change(row.state,row.character_name_key);
+    const {state,events,details,nameKey,roadRecord}=change(row.state,row.character_name_key,decodeStatLimits(limits));
     if(nameKey){
      try{await run(claimCharacterName,nameKey,id);}
      catch(error){if(error.code==='23505'&&error.constraint===nameIndex)throw nameConflict();throw error;}
@@ -234,15 +255,23 @@ async function openPostgres(url){
     if(alreadyApplied(action,{id:'*'},previous)){
      await client.query('COMMIT');return JSON.parse(previous.details);
     }
-    const {rows}=await client.query(allPlayers+' FOR UPDATE');
-    let affected=0;
-    for(const row of rows){
-     const {state,events,changed}=change(row.state);
-     await run(writeState,JSON.stringify(state),row.id);
-     for(const {key,...event} of events)await run(logMedical,row.id,key,JSON.stringify(event));
-     if(changed)affected++;
+    const adjustment=limitAdjustment(action,(await run(readStatLimits+' FOR UPDATE')).rows[0]);
+    let total;
+    if(adjustment.changed){
+     const {rows}=await client.query(allPlayers+' FOR UPDATE');
+     for(const row of rows){
+      if(!row.state)continue;
+      const {state,events}=change(row.state,adjustment.previous,adjustment.limits);
+      await run(writeState,JSON.stringify(state),row.id);
+      for(const {key,...event} of events)await run(logMedical,row.id,key,JSON.stringify(event));
+     }
+     total=rows.length;
+     await run(writeStatLimits,JSON.stringify(adjustment.limits));
+    }else{
+     const [count]=(await run('SELECT COUNT(*) AS total FROM petrashka_players')).rows;
+     total=Number(count.total);
     }
-    const result=bulkDetails(action,affected,rows.length);
+    const result=bulkDetails(adjustment,total);
     await run(logAction,action.adminId,action.id,'*',action.at,action.request,JSON.stringify(result));
     await client.query('COMMIT');
     return result;
@@ -270,6 +299,7 @@ export async function openGameStore(path,url){
   db.exec(indexes+'; COMMIT');
  }catch(error){db.close();throw error;}
  const read=db.prepare(readPlayer),add=db.prepare(addPlayer),write=db.prepare(writePlayer),log=db.prepare(logMedical);
+ const readLimits=db.prepare(readStatLimits),writeLimits=db.prepare(writeStatLimits);
  const audit=db.prepare(readAction),logAdmin=db.prepare(logAction);
  const claimName=db.prepare(claimCharacterName);
  const saveRoadRecord=db.prepare(writeRoadRecord);
@@ -300,7 +330,7 @@ export async function openGameStore(path,url){
    if(action&&alreadyApplied(action,row,audit.get(action.adminId,action.id))){
     db.exec('COMMIT');return row.state?JSON.parse(row.state):null;
    }
-   const {state,events,details,nameKey,roadRecord}=change(row.state,row.character_name_key);
+   const {state,events,details,nameKey,roadRecord}=change(row.state,row.character_name_key,decodeStatLimits(readLimits.get().limits));
    if(nameKey){
     try{claimName.run(nameKey,id);}
     catch(error){if(error.errcode===2067)throw nameConflict();throw error;}
@@ -319,16 +349,23 @@ export async function openGameStore(path,url){
    if(alreadyApplied(action,{id:'*'},previous)){
     db.exec('COMMIT');return JSON.parse(previous.details);
    }
-   const rows=db.prepare(allPlayers).all();
-   const save=db.prepare(writeState);
-   let affected=0;
-   for(const row of rows){
-    const {state,events,changed}=change(row.state);
-    save.run(JSON.stringify(state),row.id);
-    for(const {key,...event} of events)log.run(row.id,key,JSON.stringify(event));
-    if(changed)affected++;
+   const adjustment=limitAdjustment(action,readLimits.get());
+   let total;
+   if(adjustment.changed){
+    const rows=db.prepare(allPlayers).all();
+    const save=db.prepare(writeState);
+    for(const row of rows){
+     if(!row.state)continue;
+     const {state,events}=change(row.state,adjustment.previous,adjustment.limits);
+     save.run(JSON.stringify(state),row.id);
+     for(const {key,...event} of events)log.run(row.id,key,JSON.stringify(event));
+    }
+    total=rows.length;
+    writeLimits.run(JSON.stringify(adjustment.limits));
+   }else{
+    total=db.prepare('SELECT COUNT(*) AS total FROM petrashka_players').get().total;
    }
-   const result=bulkDetails(action,affected,rows.length);
+   const result=bulkDetails(adjustment,total);
    logAdmin.run(action.adminId,action.id,'*',action.at,action.request,JSON.stringify(result));
    db.exec('COMMIT');
    return result;

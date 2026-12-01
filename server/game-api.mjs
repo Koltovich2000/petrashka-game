@@ -1,12 +1,13 @@
 import {renameAdsStatus,startRenameAd,cancelRenameAd,recordRenameAd} from './rename-ads.mjs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {advance,beginIntro,minimumStatLimit,parseSave,setAdminStat,setStatLimit,statLimit} from '../src/game.ts';
+import {advance,applyStatLimits,beginIntro,parseSave,setAdminStat,statLimit} from '../src/game.ts';
 import {isLocation} from '../src/activities.ts';
 import {runGameCommand,settleGame} from '../src/gameCommands.ts';
 import {gameSessionId} from './game-session.mjs';
 import {openGameStore} from './game-store.mjs';
-import {adminLabels,statKeys} from '../src/adminTypes.ts';
+import {adminLabels,defaultStatLimits,statKeys} from '../src/adminTypes.ts';
+import {decodeStatLimits} from './world-store.mjs';
 import {playerLevel} from '../src/economy.ts';
 import {gameTime,pollLimits} from '../src/world.ts';
 import {characterNameKey,parseCharacterName} from '../src/characterName.ts';
@@ -36,9 +37,10 @@ const isEconomy=field=>field==='balance'||field==='xp';
 const fieldsOf=state=>Object.fromEntries(fields.map(field=>[field,isEconomy(field)?state.economy[field]:state[field]]));
 const changes=(before,after)=>Object.fromEntries(fields.flatMap(field=>before[field]===after[field]?[]:
  [[field,{before:before[field],after:after[field]}]]));
-const readState=(raw,at)=>{
+const readState=(raw,at,limits=defaultStatLimits)=>{
  const loaded=raw?JSON.parse(raw):null;
- return loaded?loaded.version===4?loaded:parseSave(raw,at):beginIntro(at);
+ const state=loaded?loaded.version===4?loaded:parseSave(raw,at,true):beginIntro(at);
+ return applyStatLimits(state,limits);
 };
 const summarize=(row,state)=>({id:row.id,name:row.display_name,lastSeen:Number(row.last_seen_at),
  level:playerLevel(state.economy.xp),balance:state.economy.balance});
@@ -61,8 +63,8 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
   const {now:at,pauses}=await store.world.snapshot(clock);
   const gameAt=gameTime(at,pauses);
   let value;
-  await store.change(id,raw=>{
-   const previous=readState(raw,gameAt);
+  await store.change(id,(raw,_name,limits)=>{
+   const previous=readState(raw,gameAt,limits);
    const settled=settleGame(previous,gameAt,pauses,at);
    const change=apply(settled,at);
    value=change.value;
@@ -144,43 +146,20 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    const {now,pauses}=await store.world.snapshot(clock);
    const gameAt=gameTime(now,pauses);
    const row=await store.player(id);
-   return row?describe(row,settleGame(readState(row.state,gameAt),gameAt,pauses,now)):null;
+   return row?describe(row,settleGame(readState(row.state,gameAt,decodeStatLimits(row.shared_limits)),gameAt,pauses,now)):null;
   },
   async journal(page){return (await getStore()).journal(page);},
-  async statLimitRanges(){
-   const configs=await (await getStore()).statLimitConfigs();
-   const ranges={};
-   for(const {limits} of configs){
-    const state={statLimits:limits===null?undefined:JSON.parse(limits)};
-    for(const field of statKeys){
-     const value=statLimit(state,field);
-     const range=ranges[field]??={min:value,max:value};
-     range.min=Math.min(range.min,value);
-     range.max=Math.max(range.max,value);
-    }
-   }
-   return ranges;
-  },
+  async statLimits(){return (await getStore()).statLimits();},
   async adjustPlayers(adminId,id,request){
    const store=await getStore();
    const {now:at,pauses}=await store.world.snapshot(clock);
    const gameAt=gameTime(at,pauses);
    const action={adminId,id,at,request:JSON.stringify(request)};
-   return store.changeAll(action,raw=>{
-    const previous=readState(raw,gameAt);
+   return store.changeAll(action,(raw,previousLimits,limits)=>{
+    const previous=readState(raw,gameAt,previousLimits);
     const settled=settleGame(previous,gameAt,pauses,at);
-    const next={...settled};
-    let changed=false;
-    for(const field of request.fields){
-     const before=statLimit(next,field);
-     const limit=Math.max(minimumStatLimit,before+request.delta);
-     if(!Number.isSafeInteger(limit))throw conflict('stat_limit');
-     if(limit===before)continue;
-     setStatLimit(next,field,limit);
-     changed=true;
-    }
-    const state=advance(next,gameAt,true);
-    return {state,changed,
+    const state=advance(applyStatLimits(settled,limits),gameAt,true);
+    return {state,
      events:[...history(previous,settled,at),...history(settled,state,at)]};
    });
   },
@@ -188,8 +167,8 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    const store=await getStore();
    const {now:at,pauses}=await store.world.snapshot(clock);
    const gameAt=gameTime(at,pauses);
-   const state=await store.change(id,raw=>{
-    const previous=readState(raw,gameAt);
+   const state=await store.change(id,(raw,_name,limits)=>{
+    const previous=readState(raw,gameAt,limits);
     const settled=settleGame(previous,gameAt,pauses,at);
     const next={...settled,economy:{...settled.economy}};
     if(request.kind==='credit'){
@@ -209,7 +188,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     }};
    },{action:{id:operationId,adminId,at,request:JSON.stringify(request)}});
    const row=state&&await store.player(id);
-   return row?describe(row,state):null;
+   return row?describe(row,readState(row.state,gameAt,decodeStatLimits(row.shared_limits))):null;
   },
   async handle(req,res){
    if(req.method!=='POST'){res.setHeader('Allow','POST');return json(res,405,{error:'method_not_allowed'});}
@@ -260,8 +239,8 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     let needsCharacterName=false;
     let hospitalAdAttempt;
     let renameAdAttempt;
-    const state=await store.change(id,(raw,registeredName)=>{
-     const previous=readState(raw,gameAt);
+    const state=await store.change(id,(raw,registeredName,limits)=>{
+     const previous=readState(raw,gameAt,limits);
      const settled=settleGame(previous,gameAt,pauses,at);
      const paymentPending=hospitalCheckoutActive(settled,at);
      const blocked=paused&&command.kind!=='dailyClaim'||command.kind==='discharge'&&paymentPending;

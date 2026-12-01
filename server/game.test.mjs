@@ -337,7 +337,7 @@ test('admin directory upgrades existing profiles and applies only authorized, id
  const legacy=new DatabaseSync(databasePath);
  legacy.exec('CREATE TABLE petrashka_players (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
  const add=legacy.prepare('INSERT INTO petrashka_players VALUES(?,?)');
- add.run('111',JSON.stringify(fresh(now-hour)));
+ add.run('111',JSON.stringify({...fresh(now-hour),mood:1000,statLimits:{energy:999,mood:1000}}));
  add.run('222',JSON.stringify(fresh(now-48*hour)));
  add.run('333',JSON.stringify({...fresh(now-48*hour),economy:{balance:200,xp:90}}));
  legacy.close();
@@ -381,8 +381,8 @@ test('admin directory upgrades existing profiles and applies only authorized, id
  assert.equal((await request('/api/admin/players/333',token('111'),{...edit,values:{hygiene:-1}})).status,400);
  const edited=await request('/api/admin/players/333',token('111'),edit);
  assert.equal(edited.data.player.values.health,85);
- assert.equal(edited.data.player.values.hygiene,110);
- assert.equal(edited.data.player.limits.hygiene,110);
+ assert.equal(edited.data.player.values.hygiene,100);
+ assert.equal(edited.data.player.limits.hygiene,100);
  assert.equal(edited.data.player.values.mood,59);
  assert.equal(edited.data.player.values.xp,300);
 
@@ -407,7 +407,11 @@ test('admin directory upgrades existing profiles and applies only authorized, id
  const bulk={operationId:randomUUID(),fields:['mood','hygiene'],delta:-65};
  const adjust=(body,admin='111')=>request('/api/admin/players/adjust',token(admin),body);
  const limits=async()=>(await request('/api/admin/players/stat-limits',token('111'))).data;
- assert.deepEqual((await limits()).hygiene,{min:100,max:110});
+ assert.deepEqual(await limits(),{health:100,food:100,mood:100,energy:100,hygiene:100});
+ const migrated=(await request('/api/admin/players/111',token('111'))).data.player;
+ assert.ok(migrated.values.mood<=100);
+ assert.equal(migrated.limits.mood,100);
+ assert.equal(migrated.limits.energy,100);
  assert.equal((await adjust(bulk,'222')).status,403);
  assert.equal((await adjust({...bulk,fields:['balance']})).status,400);
  const result=await Promise.all([adjust(bulk),adjust(bulk)]);
@@ -416,24 +420,69 @@ test('admin directory upgrades existing profiles and applies only authorized, id
  const card=(await request('/api/admin/players/333',token('111'))).data.player;
  assert.equal(card.values.mood,35);
  assert.equal(card.limits.mood,35);
- assert.equal(card.values.hygiene,45);
- assert.equal(card.limits.hygiene,45);
+ assert.equal(card.values.hygiene,35);
+ assert.equal(card.limits.hygiene,35);
  assert.equal(card.balance,1200);
- assert.deepEqual((await limits()).hygiene,{min:35,max:45});
- const beforeRaise=card.values.energy;
- const raised=await adjust({operationId:randomUUID(),fields:['energy'],delta:40});
+ assert.deepEqual(await limits(),{health:100,food:100,mood:35,energy:100,hygiene:35});
+ const raised=await adjust({operationId:randomUUID(),fields:['energy'],delta:10});
+ assert.equal((await adjust({operationId:randomUUID(),fields:['mood'],delta:Number.MAX_SAFE_INTEGER})).status,409);
  assert.equal(raised.data.affected,4);
  assert.equal(raised.data.target,'limit');
+ assert.deepEqual(raised.data.changes,{energy:{before:100,after:110}});
  const afterRaise=(await request('/api/admin/players/333',token('111'))).data.player;
- assert.equal(afterRaise.limits.energy,140);
- assert.equal(afterRaise.values.energy,beforeRaise);
+ assert.equal(afterRaise.limits.energy,110);
+ assert.equal(afterRaise.values.energy,card.values.energy);
  const afterIntro=await request('/api/game',newcomer.data.user.gameToken,{location:'room',command:{kind:'intro'}});
  assert.equal(afterIntro.data.state.economy.balance,1000);
  assert.equal(afterIntro.data.state.hygiene,35);
  assert.equal(afterIntro.data.state.energy,85);
- assert.equal(afterIntro.data.state.statLimits.energy,140);
+ assert.equal(afterIntro.data.state.statLimits.energy,110);
+ assert.equal(afterIntro.data.state.statLimits.hygiene,35);
  const audit=(await request('/api/admin/journal',token('111'))).data.entries;
  assert.equal(audit.filter(row=>row.kind==='adjust').length,2);
+});
+
+test('shared limits apply to new players and survive a restart',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-stat-limits-'));
+ const options={botToken:'stat-limit-test',admins:new Set(['111']),databasePath:join(directory,'game.sqlite'),databaseUrl:''};
+ let api=createGameApi(options);
+ t.after(async()=>{await api.close();await rm(directory,{recursive:true,force:true});});
+ const lowered=await api.adjustPlayers('111',randomUUID(),{fields:['energy'],delta:-25});
+ assert.equal(lowered.changed,true);
+ assert.equal(lowered.total,0);
+ await api.close();
+ api=createGameApi(options);
+ await api.rememberProfile({id:'222',displayName:'Новый игрок'});
+ const card=await api.player('222');
+ assert.equal(card.limits.energy,75);
+ assert.equal(card.values.energy,75);
+ assert.equal((await api.statLimits()).energy,75);
+});
+
+test('raising or restoring a shared limit preserves stats below it and clamps higher stats',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-stat-limit-adjustment-'));
+ const databasePath=join(directory,'game.sqlite'),now=Date.now();
+ const api=createGameApi({botToken:'stat-limit-test',admins:new Set(['111']),databasePath,databaseUrl:'',clock:()=>now});
+ t.after(async()=>{await api.close();await rm(directory,{recursive:true,force:true});});
+ const store=await openGameStore(databasePath);
+ for(const id of ['222','333'])await store.change(id,()=>({state:{...fresh(now),food:90},events:[]}));
+ await store.close();
+ const adjust=delta=>api.adjustPlayers('111',randomUUID(),{fields:['food'],delta});
+ const playerFood=async id=>{
+  const {values,limits}=await api.player(id);
+  return [values.food,limits.food];
+ };
+ assert.deepEqual(await playerFood('222'),[90,100]);
+ await adjust(10);
+ assert.deepEqual(await playerFood('222'),[90,110]);
+ assert.deepEqual(await playerFood('333'),[90,110]);
+ await api.editPlayer('333','111',randomUUID(),{kind:'edit',values:{food:105}});
+ await adjust(-10);
+ assert.deepEqual(await playerFood('222'),[90,100]);
+ assert.deepEqual(await playerFood('333'),[100,100]);
+ await adjust(-20);
+ assert.deepEqual(await playerFood('222'),[80,80]);
+ assert.deepEqual(await playerFood('333'),[80,80]);
 });
 
 test('reopening the server keeps intro scenes, tutorial progress and money for the same Telegram ID',async t=>{

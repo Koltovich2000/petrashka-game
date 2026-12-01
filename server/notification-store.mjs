@@ -1,8 +1,9 @@
 import {randomUUID} from 'node:crypto';
-import {parseSave} from '../src/game.ts';
+import {applyStatLimits,parseSave} from '../src/game.ts';
 import {settleGame} from '../src/gameCommands.ts';
 import {gameTime} from '../src/world.ts';
 import {TUTORIAL} from '../src/balance.ts';
+import {decodeStatLimits,readStatLimits} from './world-store.mjs';
 
 export const notificationTables=`
  CREATE TABLE IF NOT EXISTS petrashka_broadcasts (id TEXT PRIMARY KEY, admin_id TEXT NOT NULL, text TEXT NOT NULL, created_at BIGINT NOT NULL);
@@ -43,13 +44,14 @@ const readPreference='SELECT * FROM petrashka_notifications WHERE player_id=?';
 const createPreference='INSERT INTO petrashka_notifications(player_id) VALUES (?) ON CONFLICT(player_id) DO NOTHING';
 
 function* currentPlayer(id,now){
- const [row]=yield ['SELECT state,last_seen_at FROM petrashka_players WHERE id=?',id];
+ const [row]=yield [`SELECT state,last_seen_at,(${readStatLimits}) AS shared_limits FROM petrashka_players WHERE id=?`,id];
  if(!row?.state)return null;
  const pauses=(yield ['SELECT started_at,ends_at FROM petrashka_pauses ORDER BY started_at'])
   .map(row=>({start:Number(row.started_at),end:row.ends_at===null?null:Number(row.ends_at)}));
  const at=gameTime(now,pauses);
  const saved=JSON.parse(row.state);
- const game=settleGame(saved.version===4?saved:parseSave(row.state,at,true),at,pauses,now);
+ const state=saved.version===4?saved:parseSave(row.state,at,true);
+ const game=settleGame(applyStatLimits(state,decodeStatLimits(row.shared_limits)),at,pauses,now);
  return {game,lastSeen:Number(row.last_seen_at),paused:pauses.at(-1)?.end===null};
 }
 
