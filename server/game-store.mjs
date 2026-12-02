@@ -213,7 +213,7 @@ async function openPostgres(url){
    return step.value;
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  };
- const world=worldStore(transaction);
+ const world=worldStore(transaction,' FOR UPDATE OF p');
  const notifications=notificationStore(transaction);
  return playerQueries(query,
   async(id,change,{activeAt=0,action,existingOnly=false}={})=>{

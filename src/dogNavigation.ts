@@ -4,7 +4,7 @@ export type GroundPoint={x:number;y:number};
 export type GroundRect={left:number;top:number;right:number;bottom:number};
 
 // Floor footprints of the furniture painted into each background.
-const ground:Record<Location,{back:number;fixtures:GroundRect[]}>= {
+export const roomGround:Record<Location,{back:number;fixtures:GroundRect[]}>= {
  room:{back:.64,fixtures:[{left:0,top:.64,right:.28,bottom:.76},{left:.72,top:.64,right:1,bottom:.78}]},
  bathroom:{back:.60,fixtures:[{left:0,top:.60,right:.25,bottom:.65},{left:.66,top:.60,right:1,bottom:.755}]},
  hallway:{back:.565,fixtures:[{left:0,top:.565,right:.335,bottom:.71},{left:.91,top:.565,right:1,bottom:.68}]},
@@ -13,7 +13,7 @@ const ground:Record<Location,{back:number;fixtures:GroundRect[]}>= {
 
 const columns=23,rows=13;
 export function dogRoute(location:Location,objects:GroundRect[],width:number,height:number,footRadius:number,reverse:boolean,start?:GroundPoint){
- const {back,fixtures}=ground[location];
+ const {back,fixtures}=roomGround[location];
  const trimX=Math.min(.18,Math.max(.09,footRadius*2/width));
  const stepsX=(1-2*trimX)/(columns-1),stepsY=(.91-back)/(rows-1);
  const paddingX=footRadius/width,paddingY=7/height;

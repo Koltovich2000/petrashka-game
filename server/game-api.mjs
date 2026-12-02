@@ -9,7 +9,7 @@ import {openGameStore} from './game-store.mjs';
 import {adminLabels,defaultStatLimits,statKeys} from '../src/adminTypes.ts';
 import {decodeStatLimits} from './world-store.mjs';
 import {playerLevel} from '../src/economy.ts';
-import {gameTime,pollLimits} from '../src/world.ts';
+import {gameTime,pollGiftPrefix,pollLimits} from '../src/world.ts';
 import {characterNameKey,parseCharacterName} from '../src/characterName.ts';
 import {hospitalQuote} from '../src/hospital.ts';
 import {hospitalCheckoutActive,hospitalPayments} from './hospital-payments.mjs';
@@ -117,6 +117,10 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    }
    else if(command.kind==='pause')await store.world.setPause(command.paused,clock);
    else if(command.kind==='removePoll')await store.world.removePoll(command.id,clock);
+   else if(command.kind==='rewardPollVoters'){
+    const error=await store.world.rewardPollVoters(adminId,command.id,clock);
+    if(error)throw conflict(error);
+   }
    else if(command.kind==='manualVotes'){
     if(!await store.world.setManualVotes(command.id,command.counts,adminId,clock))throw conflict('poll_closed');
    }
@@ -222,7 +226,8 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      await notifications.preference(id,command.enabled);
     }
     if(command.kind==='readMessage'){
-     if(typeof command.id!=='string'||!/^(?:gift:)?[-a-zA-Z0-9]{36}$/.test(command.id))return json(res,400,{error:'invalid_message'});
+     const messageId=typeof command.id==='string'&&command.id.startsWith(pollGiftPrefix)?command.id.slice(pollGiftPrefix.length):command.id;
+     if(typeof messageId!=='string'||!/^(?:gift:)?[-a-zA-Z0-9]{36}$/.test(messageId))return json(res,400,{error:'invalid_message'});
      await store.world.readMessage(id,command.id,clock);
     }
     if(command.kind==='vote'){

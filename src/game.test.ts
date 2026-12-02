@@ -162,7 +162,7 @@ test('онлайн расчёт одинаков при разной часто�
  assert.deepEqual(live,advance(g,14400000));
 });
 
-import {buyFurniture,startActivity,activityReason,activityLocation,gameDate,furnitureCatalog,scrubBath,returnBall,BATH_READY_AT} from './activities';
+import {buyFurniture,startActivity,activityReason,activityLocation,gameDate,furnitureCatalog,scrubBath,returnBall,BATH_READY_AT,apartmentCleanMs} from './activities';
 import {advanceBathStroke,advanceBathSwipe,type BathStroke,type BathSwipe} from './bathScrub';
 import {yogaFrame,yogaPoseAt,yogaPoseDuration,yogaPoses,yogaSetupDuration} from './yoga';
 import {roomLighting} from './roomLighting';
@@ -746,7 +746,93 @@ test('смена заданий сохраняет старые награды �
 });
 
 import {dailyDay,dailyStart,nextDailyReset,newDaily,type TaskId} from './dailyTasks';
+import {apartmentCleanPrice,apartmentDirt,apartmentRoaches} from './apartment';
+import {placeFloorClutter,type FloorClutterGeometry} from './floorClutterLayout';
+import {gameTime} from './world';
 import {tourSections,type TourSection} from './tutorial';
+
+test('грязь помещается целиком на полу под диваном, ванной и дверью',()=>{
+ const geometry:FloorClutterGeometry={width:416,height:640,bottom:600,
+  obstacles:[{left:0,top:.39,right:.336,bottom:.73}]};
+ const besideSofa=placeFloorClutter('hallway',geometry,14,24,24,24)!;
+ assert.ok(besideSofa.y*geometry.height/100-24>.73*geometry.height);
+ const besideDoor=placeFloorClutter('hallway',geometry,90,20,24,24)!;
+ assert.ok(besideDoor.y*geometry.height/100-24>.72*geometry.height);
+ const roach=placeFloorClutter('bathroom',geometry,84,20,34,22)!;
+ assert.ok(roach.y*geometry.height/100-22>.755*geometry.height);
+ assert.ok(roach.y*geometry.height/100+22<geometry.bottom);
+});
+
+test('при тесной расстановке грязь сдвигается на свободный участок',()=>{
+ const geometry:FloorClutterGeometry={width:320,height:350,bottom:300,
+  obstacles:[{left:0,top:.30,right:.47,bottom:.88}]};
+ const point=placeFloorClutter('hallway',geometry,17,50,24,24)!;
+ assert.ok(point.x*geometry.width/100-24>.47*geometry.width);
+ assert.equal(placeFloorClutter('hallway',{...geometry,bottom:170},46,50,24,24),undefined);
+});
+
+test('грязь появляется в московский полдень, растёт до семи и с третьего дня влияет на здоровье',()=>{
+ const noon=Date.UTC(2026,11,2,9),hour=3_600_000,day=24*hour;
+ const legacy=fresh(noon-1000);
+ const tracked=runGameCommand(legacy,{kind:'sync'},noon-1000,'room');
+ assert.equal(apartmentDirt(tracked.apartment,dailyDay(noon-1)),0);
+ assert.equal(apartmentDirt(tracked.apartment,dailyDay(noon)),1);
+ assert.equal(apartmentDirt(tracked.apartment,dailyDay(noon+25*day)),7);
+ const apartment=tracked.apartment;
+ const thirdDay=noon+2*day;
+ const before=fresh(thirdDay-hour);
+ assert.equal(advance({...before,apartment},thirdDay).health,100);
+ const third=advance({...fresh(thirdDay),apartment},thirdDay+hour);
+ assert.ok(Math.abs(third.health-(100-2/24))<1e-10);
+ const maxDay=noon+6*day;
+ const max=advance({...fresh(maxDay),apartment},maxDay+hour);
+ assert.ok(Math.abs(max.health-(100-10/24))<1e-10);
+ const pauses=[{start:noon+day,end:maxDay}];
+ const pausedGame={...fresh(noon+day),apartment};
+ assert.equal(advance(pausedGame,gameTime(maxDay,pauses),false,pauses).health,100);
+ const resumed=advance(pausedGame,gameTime(maxDay+hour,pauses),false,pauses);
+ assert.ok(Math.abs(resumed.health-(100-10/24))<1e-10);
+});
+
+test('платная уборка списывается один раз, переживает перезагрузку и заканчивается даже после полудня',()=>{
+ const nextNoon=Date.UTC(2026,11,3,9),startedAt=nextNoon-5000,day=dailyDay(startedAt);
+ const g={...fresh(startedAt),floorMess:{room:true as const,bathroom:true as const},apartment:{cleanDay:day-7}};
+ const command={kind:'cleanApartment' as const,day};
+ assert.equal(runGameCommand(g,command,startedAt,'hall').roomAction,null);
+ const funded={...g,economy:{balance:2*apartmentCleanPrice,xp:0}};
+ assert.equal(runGameCommand(funded,{kind:'activity',activity:'apartmentClean'},startedAt,'hall').roomAction,null);
+ const started=runGameCommand(funded,command,startedAt,'hall');
+ assert.equal(started.roomAction?.kind,'apartmentClean');
+ assert.equal(started.roomAction?.ends,startedAt+apartmentCleanMs);
+ assert.equal(started.economy.balance,apartmentCleanPrice);
+ assert.deepEqual(runGameCommand(started,command,startedAt,'hall'),started);
+ assert.equal(runGameCommand(started,{kind:'cancel'},startedAt+3000,'hall').roomAction?.kind,'apartmentClean');
+ assert.equal(runGameCommand(started,{kind:'care',action:'sleep'},startedAt+4000,'hall').sleepUntil,null);
+ const reloaded=parseSave(JSON.stringify(started),nextNoon);
+ assert.equal(reloaded.roomAction?.kind,'apartmentClean');
+ assert.deepEqual(reloaded.floorMess,g.floorMess);
+ const done=runGameCommand(reloaded,{kind:'sync'},startedAt+apartmentCleanMs,'hall');
+ assert.equal(done.roomAction,null);
+ assert.equal(done.apartment?.cleanDay,day+1);
+ assert.deepEqual(done.floorMess,{});
+ assert.equal(done.economy.balance,apartmentCleanPrice);
+});
+
+test('тараканы давятся только в текущей комнате и учитываются до следующего полудня',()=>{
+ const now=Date.UTC(2026,11,2,9),day=dailyDay(now),g={...fresh(now),apartment:{cleanDay:day-7}};
+ assert.deepEqual(apartmentRoaches.slice(4),[0,2,5,8]);
+ const squash={kind:'squashApartmentRoach' as const,day,index:0};
+ const squashed=runGameCommand(g,squash,now,'hall');
+ assert.deepEqual(squashed.apartment?.roaches,{day,masks:{hall:1}});
+ assert.deepEqual(runGameCommand(squashed,squash,now,'hall'),squashed);
+ const otherRoom=runGameCommand(squashed,squash,now,'room');
+ assert.deepEqual(otherRoom.apartment?.roaches?.masks,{hall:1,room:1});
+ const later=nextDailyReset(now);
+ const stale=runGameCommand(otherRoom,squash,later,'hall');
+ assert.equal(stale.apartment?.roaches?.day,day);
+ const next=runGameCommand(stale,{...squash,day:day+1,index:7},later,'hall');
+ assert.deepEqual(next.apartment?.roaches,{day:day+1,masks:{hall:128}});
+});
 
 test('сытость собаки падает до нуля через 48 часов, ещё через сутки её забирают в приют',()=>{
  const initial=adoptDog({...fresh(0),economy:{balance:dogFoodPrice+dogReclaimPrice,xp:100}},'Шарик');

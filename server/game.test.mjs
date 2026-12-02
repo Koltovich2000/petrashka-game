@@ -7,6 +7,10 @@ import {DatabaseSync} from 'node:sqlite';
 import {createHmac,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {fresh} from '../src/game.ts';
+import {availableFloorCoin,nextFloorCoinChange} from '../src/floorCoin.ts';
+import {locationIds} from '../src/activities.ts';
+import {displayMoney} from '../src/money.ts';
+import {TUTORIAL} from '../src/balance.ts';
 import {applyClothing} from '../src/economy.ts';
 import {clothingPrice} from '../src/wardrobe.ts';
 import {issueGameSession,gameSessionId} from './game-session.mjs';
@@ -25,6 +29,47 @@ async function appRequest(server,url,body,headers={}){
  });
  return response;
 }
+
+test('a shared floor coin lasts one hour and pays each player once per appearance',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-floor-coin-'));
+ const databasePath=join(directory,'game.sqlite');
+ const start=Math.floor(1_700_000_000_000/(5*hour))*5*hour;
+ let now=start;
+ const botToken='floor-coin-test';
+ const api=createGameApi({botToken,admins:new Set(),databasePath,databaseUrl:'',clock:()=>now});
+ t.after(async()=>{await api.close();await rm(directory,{recursive:true,force:true});});
+ const store=await openGameStore(databasePath);
+ for(const id of ['101','102','103'])await store.change(id,()=>({state:fresh(start),events:[]}));
+ await store.close();
+ const request=async(id,coin,location,extra={})=>{
+  const req={method:'POST',headers:{authorization:'Bearer '+issueGameSession(id,botToken,now),'content-type':'application/json'},
+   iterator:async function*(){yield Buffer.from(JSON.stringify({location,command:{kind:'collectFloorCoin',id:coin},...extra}));}};
+  const response={};
+  await api.handle(req,{setHeader(){},writeHead(status){response.status=status;},end(raw){response.data=JSON.parse(raw);}});
+  assert.equal(response.status,200);
+  return response.data.state;
+ };
+ const coin=availableFloorCoin(fresh(start),now);
+ assert.deepEqual(availableFloorCoin(fresh(start),start+hour-1),coin);
+ assert.equal(nextFloorCoinChange(now),start+hour);
+ assert.equal(nextFloorCoinChange(start+hour),start+5*hour);
+ const otherRoom=locationIds.find(location=>location!==coin.location);
+ assert.equal((await request('101',coin.id,otherRoom)).economy.balance,0);
+ assert.equal((await request('101',coin.id+1,coin.location)).economy.balance,0);
+ const claims=await Promise.all([request('101',coin.id,coin.location),request('101',coin.id,coin.location),request('102',coin.id,coin.location)]);
+ for(const state of claims){
+  assert.equal(state.floorCoinClaim,coin.id);
+  assert.equal(displayMoney(state.economy.balance),500);
+  assert.equal(availableFloorCoin(state,now),undefined);
+ }
+ now=start+hour;
+ assert.equal(availableFloorCoin(fresh(start),now),undefined);
+ assert.equal((await request('103',coin.id,coin.location,{now:start})).economy.balance,0);
+ now=start+5*hour;
+ const next=availableFloorCoin(fresh(start),now);
+ assert.equal(next.id,coin.id+1);
+ assert.equal(displayMoney((await request('101',next.id,next.location)).economy.balance),1000);
+});
 
 test('road rankings record a completed best, paginate, and include the viewer outside the current page',async t=>{
  const directory=await mkdtemp(join(tmpdir(),'petrashka-road-ranking-'));
@@ -769,6 +814,68 @@ test('in-game messages queue for offline players, persist receipts and reject un
  assert.equal((await sync()).data.world.message,undefined);
  assert.equal((await sync('333')).data.world.message.id,first.id);
  assert.equal((await sync('444')).data.world.message,undefined);
+});
+
+test('poll gifts credit only real matching voters once and send only them a private in-game notice',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-poll-gift-'));
+ const databasePath=join(directory,'game.sqlite');
+ let now=Date.now();
+ const botToken='temporary-poll-gift-token';
+ const store=await openGameStore(databasePath);
+ for(const id of ['111','222','333','444','555','666','777']){
+  const state={...fresh(now),...(id==='555'?{tutorial:TUTORIAL.sleep}:{})};
+  await store.change(id,()=>({state,events:[]}));
+ }
+ await store.close();
+ const options={botToken,adminIds:'111,777',game:{databasePath,databaseUrl:'',clock:()=>now},gifts:{databasePath:':memory:'}};
+ let server=createAppServer(options);
+ t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
+ const request=(url,id,body)=>appRequest(server,url,body,{authorization:'Bearer '+issueGameSession(id,botToken)});
+ const world=(body,id='111')=>request('/api/admin/world',id,body);
+ const game=(id,command={kind:'sync'})=>request('/api/game',id,{location:'room',command});
+ const id=randomUUID();
+ const gift={kind:'rewardPollVoters',id};
+ assert.equal((await world({kind:'poll',id,question:'Куда идём?',options:['Домой','В парк'],minutes:1})).status,200);
+ assert.equal((await world(gift,'222')).status,403);
+ assert.equal((await world(gift,'777')).data.error,'poll_gift_vote_required');
+ const vote=(player,choice)=>game(player,{kind:'vote',pollId:id,choice});
+ for(const [player,choice] of [['111',1],['222',1],['333',0],['555',1],['666',1]])assert.equal((await vote(player,choice)).status,200);
+ assert.equal((await world({kind:'manualVotes',id,counts:[0,50]})).status,200);
+ now+=60_000;
+ const before=(await world()).data.poll;
+ assert.equal(before.choice,1);
+ assert.deepEqual(before.counts,[1,54]);
+ assert.deepEqual(before.gift,{recipients:3,sent:false});
+ const sent=await Promise.all([world(gift),world(gift)]);
+ for(const response of sent){
+  assert.equal(response.status,200);
+  assert.deepEqual(response.data.poll.gift,{recipients:3,sent:true});
+ }
+ server.emit('close');server=createAppServer(options);
+ const messageId='poll-gift:'+id;
+ for(const player of ['222','666']){
+  const {data}=await game(player);
+  assert.equal(displayMoney(data.state.economy.balance),1000);
+  assert.equal(data.world.poll.gift,undefined);
+  assert.equal(data.world.message.id,messageId);
+  assert.equal(data.world.message.text,'Тссс... Я проголосовал также, тебе подарок 1 000 рублей');
+ }
+ for(const player of ['111','333','444','777']){
+  const {data}=await game(player,{kind:'readMessage',id:messageId});
+  assert.equal(data.state.economy.balance,0);
+  assert.equal(data.world.message,undefined);
+ }
+ assert.equal((await game('222',{kind:'readMessage',id:messageId})).data.world.message,undefined);
+ assert.equal((await game('666')).data.world.message.id,messageId);
+ const tutorial=(await game('555')).data.state;
+ assert.equal(tutorial.economy.balance,0);
+ assert.equal(displayMoney(tutorial.pendingPollGift),1000);
+ const finished=(await game('555',{kind:'care',action:'sleep'})).data.state;
+ assert.equal(finished.tutorial,TUTORIAL.done);
+ assert.equal(displayMoney(finished.economy.balance),1000);
+ assert.equal(finished.pendingPollGift,undefined);
+ assert.equal((await world(gift)).status,200);
+ assert.equal(displayMoney((await game('222')).data.state.economy.balance),1000);
 });
 
 test('renaming requires three verified ads, keeps credits on name conflict and persists across restart',async t=>{

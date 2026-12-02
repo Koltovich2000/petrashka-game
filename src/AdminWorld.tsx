@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {PollResults,useWorldClock} from './GameEvents';
 import {remainingTime} from './duration';
-import {pollLimits,type WorldState} from './world';
+import {rubles} from './money';
+import {pollGiftAmount,pollLimits,type WorldState} from './world';
 
-export type WorldCommand={kind:'gameMessage';id:string;text:string}|{kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll';id:string}|{kind:'manualVotes';id:string;counts:number[]};
+export type WorldCommand={kind:'gameMessage';id:string;text:string}|{kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll'|'rewardPollVoters';id:string}|{kind:'manualVotes';id:string;counts:number[]};
 function ManualVotes({poll,busy,submit}:{poll:NonNullable<WorldState['poll']>;busy:boolean;submit:(command:WorldCommand)=>Promise<boolean>}){
  const [counts,setCounts]=useState(()=>poll.options.map((_,i)=>String(poll.manualCounts?.[i]??0)));
  const [dirty,setDirty]=useState(false);
@@ -108,6 +109,16 @@ export function AdminWorld({world,busy,submit,refresh}:Props){
    {active&&<p>До окончания {remainingTime(poll.endsAt,now)}</p>}
    <PollResults poll={poll}/>
    {active&&<ManualVotes key={poll.id} poll={poll} busy={busy} submit={submit}/>}
+   <div className="admin-edit">
+    <h3>Подарок за совпавший голос</h3>
+    {poll.gift?.sent?<p role="status">Подарок отправлен. Получателей: {poll.gift.recipients}.</p>:poll.choice===null
+     ?<p>Проголосуй своим аккаунтом, чтобы отправить подарок за совпавший ответ.</p>
+     :<>
+      <p>Твой ответ «{poll.options[poll.choice]}». Получателей сейчас: {poll.gift?.recipients??0}.</p>
+      <button type="button" className="gold-button" disabled={busy||!poll.gift?.recipients}
+       onClick={()=>void submit({kind:'rewardPollVoters',id:poll.id})}>Начислить по {rubles(pollGiftAmount)}</button>
+     </>}
+   </div>
    <button type="button" disabled={busy} onClick={refresh}>Обновить результаты</button>
    {removeId===poll.id&&<>
     <p>Удалить голосование у всех игроков?</p>

@@ -87,6 +87,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const [surrenderNoticeLastFedAt,setSurrenderNoticeLastFedAt]=useState<number|null>(null);
  const {game,current:ref,ready,error,commit,send,key,world,renameAds,hospitalPaymentPending,hospitalAds,notifications,needsCharacterName,nameError,clearNameError}=useGameState(profile,locationRef);
  const roomAction=game.roomAction;
+ const apartmentCleaning=roomAction?.kind==='apartmentClean';
  const computerSession=roomAction?.kind==='computer'&&roomAction.ends===null?roomAction:null;
  const arcadeSession=computerSession?.id===arcadeSessionId&&!help&&!notebook&&!adminOpen&&!renameOpen?computerSession:null;
  const waterPaint=useWaterPaint(game.hairPaint,send);
@@ -112,7 +113,7 @@ function App({profile}: {profile?:TelegramProfile}){
   const current=ref.current;
   if(current.health===0)return;
   const target=event.target as Element;
-  if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin'))return;
+  if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin,.apartment-roach'))return;
   const kind=current.roomAction?.kind;
   if(kind==='ball')return;
   if(kind==='bath'){event.preventDefault();event.stopPropagation();return;}
@@ -142,6 +143,17 @@ function App({profile}: {profile?:TelegramProfile}){
    }
   }finally{collectingCoin.current=false;}
  }
+ async function startApartmentCleaning(day:number){
+  const update=await send({kind:'cleanApartment',day});
+  if(update?.state.roomAction?.kind!=='apartmentClean')return false;
+  setActivityNotice(null);haptic();return true;
+ }
+ async function squashApartmentRoach(index:number,day:number){
+  const room=locationRef.current;
+  const update=await send({kind:'squashApartmentRoach',day,index});
+  const roaches=update?.state.apartment?.roaches;
+  return roaches?.day===day&&Boolean((roaches.masks[room]??0)&(1<<index));
+ }
  useEffect(()=>{
   let telegramInactive=false;
   async function tick(){
@@ -152,7 +164,7 @@ function App({profile}: {profile?:TelegramProfile}){
    if(next.hospital)return;
    if(prev.roomAction&&!next.roomAction){
     const kind=prev.roomAction.kind;
-    setToast(kind==='clean'?'Уборка завершена.':kind==='computer'
+    setToast(kind==='clean'||kind==='apartmentClean'?'Уборка завершена.':kind==='computer'
      ?'Игра завершена · +'+computerXP+' XP'
      :'Завершено: '+activities[kind].name.toLowerCase());
    }
@@ -273,7 +285,7 @@ function App({profile}: {profile?:TelegramProfile}){
   return Boolean(result&&!result.state.hospital);
  }
  function openTab(tab:GameTab){
-  if(computerSession||onboarding&&(world?.paused||inCareTutorial||tab!==tourSection))return;
+  if(computerSession||apartmentCleaning||onboarding&&(world?.paused||inCareTutorial||tab!==tourSection))return;
   setScreen(tab);
   if(tourSection){setTourError('');setTourDialog(tab);}
  }
@@ -300,7 +312,7 @@ function App({profile}: {profile?:TelegramProfile}){
   suspended={renameOpen||adminOpen||(!world.paused&&onboarding)} onReadMessage={async id=>Boolean(await send({kind:'readMessage',id}))} onVote={async(pollId,choice)=>Boolean(await send({kind:'vote',pollId,choice}))}/>;
  const dashboard=profile?.isAdmin&&<Suspense fallback={null}><AdminDashboard token={profile.gameToken} onOpenChange={setAdminOpen}/></Suspense>;
  const navigation=<BottomNav current={screen}
-  disabled={tab=>Boolean(computerSession||game.hospital||!game.introCompleted||needsCharacterName)||onboarding&&Boolean(world?.paused||tab!==tourSection)}
+  disabled={tab=>Boolean(computerSession||apartmentCleaning||game.hospital||!game.introCompleted||needsCharacterName)||onboarding&&Boolean(world?.paused||tab!==tourSection)}
   onSelect={openTab}/>;
  if(!game.introCompleted||needsCharacterName)return <div className="pastel-entry pastel-ui modern">{announcements}
   <div inert={world?.paused&&!needsCharacterName}>
@@ -359,7 +371,8 @@ function App({profile}: {profile?:TelegramProfile}){
  <div className="game-pages" inert={world?.paused}>{tabs.map(tab=><main key={tab.id} hidden={screen!==tab.id} className="app game-page" data-screen={tab.id}><Suspense fallback={<p role="status">Загружаем…</p>}>
   {tab.id==='room'&&<>
    <HomeScreen onComputerReady={setArcadeSessionId} speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation} onCollectCoin={collectCoin}
-    ceilingLightOverride={ceilingLights[location]} onCeilingLightChange={on=>setCeilingLights(lights=>({...lights,[location]:on}))}
+    onSquashRoach={squashApartmentRoach} onCleanApartment={startApartmentCleaning} paused={Boolean(world?.paused)}
+    ceilingLights={ceilingLights} onCeilingLightChange={(room,on)=>setCeilingLights(lights=>({...lights,[room]:on}))}
     active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} guideRoot={guideActive&&inCareTutorial?shell:undefined} adminControls={screen==='room'?adminControls:undefined}/>
   </>}
   {tab.id==='wardrobe'&&(screen==='wardrobe'||visited.has('wardrobe'))&&<Wardrobe closet={closet} balance={game.economy.balance} level={level} wetness={wetness} onSelect={selectClothing}/>}

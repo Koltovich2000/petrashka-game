@@ -278,6 +278,7 @@
 }
 .pastel-ui .quick-actions button[data-action=feed] {--action-fill:#ffe0a2;--action-shade:#ffe8b5}
 .pastel-ui .quick-actions button[data-action=sleep] {--action-fill:#c9e8fc;--action-shade:#a6bcfa}
+.pastel-ui .quick-actions button[data-action=clean] {--action-fill:#ddf6bf;--action-shade:#a4ded2}
 .pastel-ui .quick-actions button[aria-pressed=true]:not(.mascot):not(.mini-stats button) {
  border-color:#f6cb45;
  box-shadow:inset 0 0 0 2px #ffc94a,0 0 7px #ffc74c8c;
@@ -289,8 +290,8 @@
 }
 .pastel-ui .quick-actions button small {overflow-wrap:anywhere;line-height:1.15}
 .pastel-ui .quick-admin {display:flex;justify-content:flex-end}
-.pastel-ui .quick-care:has(.sleep-start) .quick-admin {position:absolute;right:3px;bottom:2px;z-index:24}
-.pastel-ui .quick-care:has(.quick-admin) .quick-actions .sleep-start {padding-bottom:clamp(15px,3.8vw,21px)}
+.pastel-ui .quick-care:has([data-action=clean]) .quick-admin {position:absolute;right:3px;bottom:2px;z-index:24}
+.pastel-ui .quick-care:has(.quick-admin) .quick-actions [data-action=clean] {padding-bottom:clamp(15px,3.8vw,21px)}
 .pastel-ui .quick-admin button.dev-tools-toggle:not(.mascot):not(.mini-stats button) {position:static;font-size:clamp(7px,1.9vw,11px);padding:1px 5px}
 .pastel-ui button.dev-tools-toggle:not(.mascot):not(.mini-stats button) {
  border-color:#fff4ff;

@@ -14,6 +14,7 @@ import {gameTime,realGameTime,type PausePeriod} from './world';
 import {statKeys,type AdminValues} from './adminTypes';
 import {isTourSection,tourSections,type TourSection} from './tutorial';
 import {availableFloorCoin,floorCoinReward} from './floorCoin';
+import {startApartmentCleaning,squashApartmentRoach,trackApartment} from './apartment';
 export type {AdminValues} from './adminTypes';
 
 export type GameCommand=
@@ -30,6 +31,8 @@ export type GameCommand=
  |{kind:'vote';pollId:string;choice:number}
  |{kind:'dailyClaim';day:number;id:TaskId}
  |{kind:'collectFloorCoin';id:number}
+ |{kind:'cleanApartment';day:number}
+ |{kind:'squashApartmentRoach';day:number;index:number}
  |{kind:'care';action:Action;food?:FoodId}
  |{kind:'activity';activity:ActivityKind;dogMessAt?:number}
  |{kind:'computerStart'|'computerAbort';id:string;attempt:number}
@@ -46,14 +49,14 @@ export type GameCommand=
 
 export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[],wallTime=now):Game{
  game={...game,furniture:parseFurniture(game.furniture)};
- let updated=advance(game,now,true);
+ let updated=trackApartment(advance(game,now,true,pauses),wallTime);
  if(game.tutorial<TUTORIAL.done)return updated;
  updated=recordDailyStats(updated,realGameTime(game.updated,pauses),game);
  const day=dailyDay(wallTime);
  const activity=game.roomAction;
  const ends=activity?.ends??game.restUntil;
  const completion=!game.hospital&&game.sleepUntil===null&&ends!==null&&ends<=now
-  ?{at:realGameTime(ends,pauses),state:advance(game,ends,true)}:null;
+  ?{at:realGameTime(ends,pauses),state:advance(game,ends,true,pauses)}:null;
  function recordCompletion(state:Game){
   if(!completion)return state;
   const finished=activity?.ends!=null&&!completion.state.roomAction
@@ -63,12 +66,12 @@ export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[]
  if(game.daily&&game.daily.day<day){
   updated=recordCompletion(updated);
   const boundary=dailyEnd(game.daily.day)-1;
-  if(updated.daily?.ids.includes('balancedStats'))updated=recordDailyStats(updated,boundary,advance(game,gameTime(boundary,pauses),true));
+  if(updated.daily?.ids.includes('balancedStats'))updated=recordDailyStats(updated,boundary,advance(game,gameTime(boundary,pauses),true,pauses));
  }
  updated=updateDaily(updated,wallTime);
  const startsAt=dailyStart(day),gameStart=gameTime(startsAt,pauses);
  if(game.daily?.day!==day&&game.updated<=gameStart&&updated.daily?.ids.includes('balancedStats')){
-  updated=recordDailyStats(updated,startsAt,advance(game,gameStart,true));
+  updated=recordDailyStats(updated,startsAt,advance(game,gameStart,true,pauses));
  }
  return recordDailyStats(recordCompletion(updated),wallTime);
 }
@@ -76,6 +79,12 @@ export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[]
 export function runGameCommand(game:Game,command:GameCommand,now:number,location:Location,admin=false,wallTime=now,pauses:readonly PausePeriod[]=[]):Game{
  const current=recordFloorMess(settleGame(game,now,pauses,wallTime),location);
  if(command.kind==='dailyClaim')return claimDailyReward(current,command.day,command.id);
+ if(command.kind==='cleanApartment'||command.kind==='squashApartmentRoach'){
+  const day=dailyDay(wallTime);
+  if(command.day!==day||!isLocation(location)||!current.introCompleted||current.health===0||current.hospital||current.tutorial<TUTORIAL.done)return current;
+  if(command.kind==='cleanApartment')return startApartmentCleaning(current,location,day);
+  return current.roomAction?.kind==='apartmentClean'?current:squashApartmentRoach(current,location,day,command.index);
+ }
  if(command.kind==='collectFloorCoin'){
   const coin=availableFloorCoin(current,wallTime);
   const balance=current.economy.balance+floorCoinReward;
@@ -114,6 +123,7 @@ function applyCommand(game:Game,command:GameCommand,location:Location,admin:bool
   const characterName=command.characterName===undefined?defaultCharacterName:parseCharacterName(command.characterName);
   if(!characterName)return game;
   const started={...beginTutorial(game.updated),characterName,economy:game.economy,statLimits:game.statLimits};
+  if(game.pendingPollGift)started.pendingPollGift=game.pendingPollGift;
   for(const field of game.introEdits??[])started[field]=game[field];
   for(const field of statKeys)started[field]=changeStat(started,field,0);
   return started;

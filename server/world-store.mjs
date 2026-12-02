@@ -1,4 +1,7 @@
 import {defaultStatLimits} from '../src/adminTypes.ts';
+import {TUTORIAL} from '../src/balance.ts';
+import {parseSave} from '../src/game.ts';
+import {gameTime,pollGiftAmount,pollGiftPrefix,pollGiftText} from '../src/world.ts';
 
 export const worldTables=`
  CREATE TABLE IF NOT EXISTS petrashka_stat_limits (
@@ -31,6 +34,9 @@ export const worldTables=`
   poll_id TEXT NOT NULL REFERENCES petrashka_polls(id), choice INTEGER NOT NULL,
   votes INTEGER NOT NULL, admin_id TEXT NOT NULL, updated_at BIGINT NOT NULL,
   PRIMARY KEY(poll_id,choice)
+ );
+ CREATE TABLE IF NOT EXISTS petrashka_poll_gifts (
+  poll_id TEXT PRIMARY KEY REFERENCES petrashka_polls(id), admin_id TEXT NOT NULL, recipients INTEGER NOT NULL
  )`;
 
 export const readStatLimits='SELECT limits FROM petrashka_stat_limits WHERE id=1';
@@ -42,6 +48,9 @@ const lastPoll=`SELECT p.*, c.poll_id AS control_id, c.pause_started_at, c.close
  ORDER BY p.started_at DESC, CASE WHEN c.closed_at IS NULL THEN 0 ELSE 1 END, p.id DESC LIMIT 1`;
 const activePause='SELECT started_at FROM petrashka_pauses WHERE ends_at IS NULL';
 const countVotes='SELECT choice, COUNT(*) AS votes FROM petrashka_votes WHERE poll_id=? GROUP BY choice';
+const matchingVoters='SELECT player_id FROM petrashka_votes WHERE poll_id=? AND choice=? AND player_id<>?';
+const pollGift='SELECT recipients FROM petrashka_poll_gifts WHERE poll_id=?';
+const readPauses='SELECT started_at,ends_at FROM petrashka_pauses ORDER BY started_at';
 
 function pausePeriods(rows){
  return rows.map(row=>({start:Number(row.started_at),end:row.ends_at===null?null:Number(row.ends_at)}));
@@ -67,13 +76,19 @@ function* settleWorld(now){
  return {poll,pause};
 }
 
-export function worldStore(transaction){
+function* insertMessage(id,adminId,text,now){
+ const [latest]=yield ['SELECT MAX(created_at) AS latest FROM petrashka_game_messages'];
+ const at=Math.max(now,Number(latest.latest??-1)+1);
+ yield ['INSERT INTO petrashka_game_messages VALUES (?,?,?,?)',id,adminId,text,at];
+}
+
+export function worldStore(transaction,lockPlayers=''){
  return {
   snapshot(clock,playerId,admin=false){
    return transaction(function* (){
     const now=clock();
     const world=yield* settleWorld(now);
-    const rows=yield ['SELECT started_at,ends_at FROM petrashka_pauses ORDER BY started_at'];
+    const rows=yield [readPauses];
     const snapshot={now,pauses:pausePeriods(rows),poll:null};
     if(playerId&&!admin){
      const [message]=yield [`SELECT m.id,m.text,m.created_at FROM petrashka_game_messages m
@@ -95,6 +110,14 @@ export function worldStore(transaction){
     }
     snapshot.poll={id:poll.id,question:poll.question,options,endsAt,choice:vote?.choice??null,
      counts:admin||vote||endsAt<=now?counts:null,totalVotes:counts.reduce((sum,value)=>sum+value,0),...(admin?{manualCounts}:{})};
+    if(admin){
+     const [sent]=yield [pollGift,poll.id];
+     if(sent)snapshot.poll.gift={recipients:Number(sent.recipients),sent:true};
+     else if(vote){
+      const [matches]=yield [`SELECT COUNT(*) AS recipients FROM (${matchingVoters}) AS matching`,poll.id,vote.choice,playerId];
+      snapshot.poll.gift={recipients:Number(matches.recipients),sent:false};
+     }
+    }
     return snapshot;
    });
   },
@@ -102,12 +125,52 @@ export function worldStore(transaction){
    return transaction(function*(){
     const [same]=yield ['SELECT admin_id,text FROM petrashka_game_messages WHERE id=?',id];
     if(same)return same.admin_id===adminId&&same.text===text;
-    const [latest]=yield ['SELECT MAX(created_at) AS latest FROM petrashka_game_messages'];
-    const at=Math.max(clock(),Number(latest.latest??-1)+1);
-    yield ['INSERT INTO petrashka_game_messages VALUES (?,?,?,?)',id,adminId,text,at];
+    yield* insertMessage(id,adminId,text,clock());
     yield [`INSERT INTO petrashka_game_message_receipts (message_id,player_id)
      SELECT ?,id FROM petrashka_players`,id];
     return true;
+   });
+  },
+  async rewardPollVoters(adminId,id,clock){
+   return transaction(function*(){
+    const now=clock();
+    const [sent]=yield [pollGift,id];
+    if(sent)return;
+    const {poll}=yield* settleWorld(now);
+    if(!poll||poll.id!==id||poll.removed_id)return 'poll_unavailable';
+    const [vote]=yield ['SELECT choice FROM petrashka_votes WHERE poll_id=? AND player_id=?',id,adminId];
+    if(!vote)return 'poll_gift_vote_required';
+    const voters=[id,vote.choice,adminId];
+    yield [`INSERT INTO petrashka_players (id,state)
+     SELECT player_id,'' FROM (${matchingVoters}) AS matching WHERE 1=1 ON CONFLICT(id) DO NOTHING`,...voters];
+    const recipients=yield [`SELECT p.id,p.state FROM petrashka_players p
+     JOIN (${matchingVoters}) AS matching ON matching.player_id=p.id ORDER BY p.id${lockPlayers}`,...voters];
+    if(!recipients.length)return 'poll_gift_no_recipients';
+
+    const gameAt=gameTime(now,pausePeriods(yield [readPauses]));
+    const awarded=[];
+    for(const {id:playerId,state:raw} of recipients){
+     const loaded=raw?JSON.parse(raw):null;
+     const state=loaded?.version===4?loaded:parseSave(raw,gameAt,true);
+     // Keep the gift apart from the balance that the care tutorial resets at its end.
+     const trained=state.introCompleted&&state.tutorial>=TUTORIAL.done;
+     const balance=(trained?state.economy.balance:state.pendingPollGift??0)+pollGiftAmount;
+     if(!Number.isSafeInteger(balance)){
+      throw Object.assign(new Error('Poll gift balance overflow'),{status:409,code:'balance_limit'});
+     }
+     if(trained)state.economy.balance=balance;
+     else state.pendingPollGift=balance;
+     awarded.push([playerId,JSON.stringify(state)]);
+    }
+    for(let i=0;i<awarded.length;i+=100){
+     const batch=awarded.slice(i,i+100);
+     yield [`WITH awarded(id,state) AS (VALUES ${batch.map(()=>'(CAST(? AS TEXT),CAST(? AS TEXT))').join(',')})
+      UPDATE petrashka_players SET state=awarded.state FROM awarded WHERE petrashka_players.id=awarded.id`,...batch.flat()];
+    }
+    const messageId=pollGiftPrefix+id;
+    yield* insertMessage(messageId,adminId,pollGiftText,now);
+    yield [`INSERT INTO petrashka_game_message_receipts (message_id,player_id) SELECT ?,player_id FROM (${matchingVoters}) AS matching`,messageId,...voters];
+    yield ['INSERT INTO petrashka_poll_gifts VALUES (?,?,?)',id,adminId,recipients.length];
    });
   },
   async readMessage(playerId,id,clock){

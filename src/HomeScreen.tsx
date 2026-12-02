@@ -14,6 +14,10 @@ import {formatDuration,remainingTime} from './duration';
 import {TutorialSpotlight} from './TutorialGuide';
 import {PixelIcon} from './PixelIcon';
 import type {Outfit} from './wardrobe';
+import {apartmentCleanPrice,apartmentDirt,apartmentHealthLoss,apartmentNeedsCleaning} from './apartment';
+import {ApartmentCleaningOffer} from './ApartmentSweep';
+import {dailyDay} from './dailyTasks';
+import {rubles} from './money';
 
 const labels={dirty:'Хочу тёплый душ и пену!',happy:'Как же хорошо, что ты здесь!',normal:'Побудешь со мной немного?',sleep:'Тсс… Петрашке снятся облака',sick:'Мне бы немного лекарства…',hungry:'Кажется, пора перекусить!',tired:'Можно я немного посплю?',sad:'Обнимашки всё исправят',faint:'Петрашка в больнице'};
 export const stats:{key:Stat;label:string;icon:string;color:string}[]=[
@@ -64,15 +68,18 @@ interface Props {
  onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;onFeedDog:()=>void;
  onCollectCoin:(id:number)=>void;
+ onSquashRoach:(index:number,day:number)=>Promise<boolean>;
+ onCleanApartment:(day:number)=>Promise<boolean>;
  onTasks:()=>void; speaker:SpeakerControls; onComputerReady:(id:string)=>void; adminControls?:ReactNode;
- location:Location;onLocationChange:(location:Location)=>void; active:boolean; wallTime:number; game:Game; outfit:Outfit; effect:string; gain:string; eatenFood:FoodId|null;
- ceilingLightOverride?:boolean;onCeilingLightChange:(on:boolean)=>void;
+ location:Location;onLocationChange:(location:Location)=>void; active:boolean; paused:boolean; wallTime:number; game:Game; outfit:Outfit; effect:string; gain:string; eatenFood:FoodId|null;
+ ceilingLights:Partial<Record<Location,boolean>>;onCeilingLightChange:(location:Location,on:boolean)=>void;
  motionBusy:boolean; interact:(action:Action,food?:FoodId)=>void; setMotionBusy:(busy:boolean)=>void; onWake:()=>void;
  guideRoot?:RefObject<HTMLDivElement|null>;
 }
 
-export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCeilingLightChange,active,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onCollectCoin,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
+export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLightChange,active,paused,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onCollectCoin,onSquashRoach,onCleanApartment,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
+ const [cleanOffer,setCleanOffer]=useState(false);
  const [openStat,setOpenStat]=useState<Stat|'dog'|null>(null);
  const statDeck=useRef<HTMLElement>(null);
  const statHintId=useId();
@@ -105,6 +112,13 @@ export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCei
  },[]);
  const state=feeling(game);
  const sleeping=game.sleepUntil!==null;
+ const dirtDay=dailyDay(wallTime);
+ const dirtLevel=apartmentDirt(game.apartment,dirtDay);
+ const dirtHealthLoss=apartmentHealthLoss[dirtLevel];
+ const sweeping=game.roomAction?.kind==='apartmentClean';
+ const cleaningBusy=motionBusy||sleeping||Boolean(game.roomAction)||game.restUntil!==null;
+ const cleaningReason=paused?'Игра на паузе':cleaningBusy?'Сначала завершите текущее занятие':
+  !apartmentNeedsCleaning(game,dirtDay)?'В квартире чисто.':game.economy.balance<apartmentCleanPrice?`Не хватает ${rubles(apartmentCleanPrice-game.economy.balance)}.`:'';
  const dogFood=game.dogFood??0;
  const dogCare=game.dog?game.dogCare:null;
  const dogFoodLevel=dogCare?dogSatiety(dogCare,game.updated):null;
@@ -184,7 +198,9 @@ export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCei
     </button>;
    })}
    {statDetails&&<div className="stat-hint" id={statHintId} role="status">
-    <strong>{statDetails.label}</strong><span>{statExplanation(statDetails.key,game)}</span>
+    <strong>{statDetails.label}</strong><span>{statExplanation(statDetails.key,game)}
+     {statDetails.key==='health'&&dirtHealthLoss>0&&` Грязь в квартире отнимает ещё ${dirtHealthLoss} п. за сутки бодрствования.`}
+    </span>
    </div>}
    {openStat==='dog'&&dogCare&&dogFoodLevel!==null&&<div className="stat-hint dog-care-panel" id={statHintId} role="group" aria-label="Уход за собакой">
     <div><strong>{dogCare.name?<><bdi>{dogCare.name}</bdi> · сытость</>:'Сытость собаки'} {dogFoodLevel}%</strong>
@@ -199,7 +215,7 @@ export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCei
    </div>}
   </section>
   <Room onComputerReady={onComputerReady} speaker={speaker} tasksControl={tasksControl} playTray={playTray} location={location} onLocationChange={onLocationChange} onCollectCoin={onCollectCoin}
-   ceilingLightOverride={ceilingLightOverride} onCeilingLightChange={onCeilingLightChange}
+   onSquashRoach={onSquashRoach} paused={paused} ceilingLights={ceilingLights} onCeilingLightChange={onCeilingLightChange}
    onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
   {!game.dog&&game.dogCare?.diedAt!=null&&<p className="dog-care-panel" role="status">Собака умерла от голода. В магазине можно приютить нового питомца.</p>}
   <section className="quick-care" aria-label="Действия">
@@ -214,12 +230,18 @@ export function HomeScreen({location,onLocationChange,ceilingLightOverride,onCei
     })}
     {!sleeping&&game.tutorial===TUTORIAL.done&&
      <button type="button" className="sleep-start" data-action="sleep" disabled={Boolean(blocked(game,'sleep'))}
-      title={game.roomAction?'Прервать занятие и лечь спать':'Уложить Петрашку спать'} onClick={()=>execute('sleep')}>
-      <PastelIcon name="sleep"/><strong>Спать</strong>{game.roomAction&&<small>Прервёт занятие</small>}
+      title={sweeping?'Петрашка убирает квартиру':game.roomAction?'Прервать занятие и лечь спать':'Уложить Петрашку спать'} onClick={()=>execute('sleep')}>
+      <PastelIcon name="sleep"/><strong>Спать</strong>{game.roomAction&&!sweeping&&<small>Прервёт занятие</small>}
      </button>}
+    {game.tutorial===TUTORIAL.done&&<button type="button" data-action="clean" disabled={cleaningBusy||paused}
+     aria-label={sweeping?'Уборка в процессе':'Уборка'} onClick={()=>{setMode(null);setCleanOffer(true);}}>
+     <PastelIcon name="clean"/><strong>{sweeping?'Убирается':'Уборка'}</strong>
+    </button>}
    </div>
    {adminControls&&<div className="quick-admin">{adminControls}</div>}
   </section>
+  {active&&cleanOffer&&<ApartmentCleaningOffer level={dirtLevel} healthLoss={dirtHealthLoss} reason={cleaningReason}
+   onClose={()=>setCleanOffer(false)} onStart={()=>onCleanApartment(dirtDay)}/>}
   {guideRoot&&active&&game.tutorial<TUTORIAL.done&&<TutorialSpotlight
    root={guideRoot} step={careGuide(game,location,mode==='feed'&&!blocked(game,'feed'))}/>}
  </div>;

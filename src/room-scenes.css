@@ -20,6 +20,23 @@
 .apartment-decor[data-decor=hallBookcase]{z-index:2}
 .apartment-decor[data-decor=hallPlant]{z-index:3}
 .modern .photo-room .locations{grid-template-columns:repeat(4,minmax(0,1fr))}
+.runny-nose-trail{transform-origin:0 0;animation:runny-nose-stretch 5s linear infinite}
+.runny-nose-drop{animation:runny-nose-fall 5s linear infinite}
+@keyframes runny-nose-stretch{
+ 0%{transform:scaleY(.08)}
+ 78%{transform:scaleY(1);opacity:1}
+ 86%,100%{transform:scaleY(.08);opacity:0}
+}
+@keyframes runny-nose-fall{
+ 0%{transform:translateY(.6px)}
+ 78%{transform:translateY(9.2px)}
+ 86%{opacity:1}
+ 100%{transform:translate(1.7px,22px);opacity:0}
+}
+@media(prefers-reduced-motion:reduce){
+ .runny-nose-trail{display:none}
+ .runny-nose-drop{animation:none}
+}
 .modern .photo-room button.room-coin:not(.mascot):not(.mini-stats button){
  position:absolute;z-index:6;display:grid;place-items:center;width:44px;height:44px;
  transform:translateX(-50%);padding:0;border:0;border-radius:50%;background:none;box-shadow:none;

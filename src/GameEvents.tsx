@@ -8,7 +8,7 @@ import type {Game} from './game';
 import {GameIcon} from './GameIcon';
 import {ActivityIcon} from './ActivityIcon';
 import {PastelIcon} from './PastelIcon';
-import type {PollState,WorldState} from './world';
+import {pollGiftPrefix,type PollState,type WorldState} from './world';
 import './game-events.css';
 
 const moscowDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'Europe/Moscow'});
@@ -153,7 +153,7 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
  const dialog=useRef<HTMLDialogElement>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
- const gift=message.id.startsWith('gift:');
+ const gift=message.id.startsWith('gift:')||message.id.startsWith(pollGiftPrefix);
  useEffect(()=>{
   const node=dialog.current;
   if(!suspended&&!node?.open)node?.showModal();
