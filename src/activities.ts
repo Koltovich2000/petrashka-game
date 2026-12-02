@@ -17,8 +17,8 @@ export type Furniture=Partial<Record<FurnitureId,{x:number;y:number}>>;
 export const dogTrayWalkMs=1_100;
 export const dogTrayUseMs=5_000;
 const dogTrayDuration=dogTrayWalkMs+dogTrayUseMs;
-export const apartmentCleanRoomMs=8_000;
-export const apartmentCleanMs=apartmentCleanRoomMs*locationIds.length;
+export const apartmentCleanMs=60_000;
+const previousApartmentCleanMs=32_000;
 export const activities={
  clean:{name:'Убирает пол',location:'room',minutes:.05,energy:0,food:0,hygiene:0,mood:0,fitness:0,minEnergy:0,minFood:0},
  apartmentClean:{name:'Убирает квартиру',location:'room',minutes:apartmentCleanMs/60_000,energy:0,food:0,hygiene:0,mood:0,fitness:0,minEnergy:0,minFood:0},
@@ -109,7 +109,8 @@ export function parseRoomAction(raw:unknown,g:Game):RoomAction|null{
  if(kind==='clean'&&(!isLocation(action.cleanupLocation)||!canClean(g,action.cleanupLocation,action.cleanupDogMessAt)))return null;
  if(kind==='apartmentClean'){
   const {cleanupLocation,apartmentDay}=action;
-  return isLocation(cleanupLocation)&&typeof apartmentDay==='number'&&Number.isSafeInteger(apartmentDay)&&ends===started+apartmentCleanMs
+  return isLocation(cleanupLocation)&&typeof apartmentDay==='number'&&Number.isSafeInteger(apartmentDay)&&
+   (ends===started+apartmentCleanMs||ends===started+previousApartmentCleanMs)
    ?{id,kind,started,ends,bonus,cleanupLocation,apartmentDay}:null;
  }
  if(kind==='tray'&&(ends===started+60_000||ends===started+dogTrayDuration))return {id,kind,started,ends:started+dogTrayDuration,bonus};

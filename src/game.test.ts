@@ -746,7 +746,7 @@ test('смена заданий сохраняет старые награды �
 });
 
 import {dailyDay,dailyStart,nextDailyReset,newDaily,type TaskId} from './dailyTasks';
-import {apartmentCleanPrice,apartmentDirt,apartmentRoaches} from './apartment';
+import {allSweepZones,apartmentCleanPrice,apartmentDirt,apartmentRoaches,apartmentSweepAt,clearedBySweep} from './apartment';
 import {placeFloorClutter,type FloorClutterGeometry} from './floorClutterLayout';
 import {gameTime} from './world';
 import {tourSections,type TourSection} from './tutorial';
@@ -803,7 +803,7 @@ test('платная уборка списывается один раз, пер
  assert.equal(runGameCommand(funded,{kind:'activity',activity:'apartmentClean'},startedAt,'hall').roomAction,null);
  const started=runGameCommand(funded,command,startedAt,'hall');
  assert.equal(started.roomAction?.kind,'apartmentClean');
- assert.equal(started.roomAction?.ends,startedAt+apartmentCleanMs);
+ assert.equal(started.roomAction?.ends,startedAt+60_000);
  assert.equal(started.economy.balance,apartmentCleanPrice);
  assert.deepEqual(runGameCommand(started,command,startedAt,'hall'),started);
  assert.equal(runGameCommand(started,{kind:'cancel'},startedAt+3000,'hall').roomAction?.kind,'apartmentClean');
@@ -811,11 +811,43 @@ test('платная уборка списывается один раз, пер
  const reloaded=parseSave(JSON.stringify(started),nextNoon);
  assert.equal(reloaded.roomAction?.kind,'apartmentClean');
  assert.deepEqual(reloaded.floorMess,g.floorMess);
+ const previousSave={...started,roomAction:{...started.roomAction,ends:startedAt+32_000}};
+ const previousCleaning=parseSave(JSON.stringify(previousSave),nextNoon);
+ assert.equal(previousCleaning.roomAction?.kind,'apartmentClean');
+ assert.equal(previousCleaning.roomAction?.ends,startedAt+32_000);
+ assert.equal(runGameCommand(previousCleaning,{kind:'sync'},startedAt+32_000,'hall').economy.balance,apartmentCleanPrice);
  const done=runGameCommand(reloaded,{kind:'sync'},startedAt+apartmentCleanMs,'hall');
  assert.equal(done.roomAction,null);
  assert.equal(done.apartment?.cleanDay,day+1);
  assert.deepEqual(done.floorMess,{});
  assert.equal(done.economy.balance,apartmentCleanPrice);
+});
+
+test('за минуту Петрашка посещает четыре комнаты и постепенно убирает три участка в каждой',()=>{
+ const started=Date.UTC(2026,11,2,9);
+ const session={started,ends:started+apartmentCleanMs,cleanupLocation:'hall' as const};
+ const locations=['hall','room','bathroom','hallway'];
+ for(const [index,location] of locations.entries()){
+  const roomStart=started+index*15_000;
+  const positions=new Set<number>();
+  for(let slot=0;slot<3;slot++){
+   const stop=roomStart+slot*5000;
+   const arrived=apartmentSweepAt(session,stop);
+   assert.equal(arrived.location,location);
+   assert.deepEqual(apartmentSweepAt(session,stop+3999),arrived);
+   assert.equal(arrived.nextChange,stop+4000);
+   assert.equal(clearedBySweep(arrived.x,arrived.cleared),false);
+   const swept=apartmentSweepAt(session,stop+4000);
+   assert.equal(clearedBySweep(arrived.x,swept.cleared),true);
+   assert.equal(swept.x,arrived.x);
+   assert.equal(swept.nextChange,stop+5000);
+   positions.add(arrived.x);
+  }
+  assert.equal(positions.size,3);
+  assert.equal(apartmentSweepAt(session,roomStart+14_000).cleared,allSweepZones);
+ }
+ assert.equal(apartmentSweepAt(session,session.ends-1).done,false);
+ assert.equal(apartmentSweepAt(session,session.ends).done,true);
 });
 
 test('тараканы давятся только в текущей комнате и учитываются до следующего полудня',()=>{

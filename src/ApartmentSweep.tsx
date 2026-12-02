@@ -1,52 +1,40 @@
-import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
-import {apartmentCleanMs,apartmentCleanRoomMs,locationIds,type ApartmentCleaning} from './activities';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import type {ApartmentCleaning} from './activities';
 import {gameNow} from './gameClock';
 import {PastelIcon} from './PastelIcon';
 import {PixelAvatar} from './PixelAvatar';
 import type {HairWetness} from './hair';
 import type {Outfit} from './wardrobe';
-import {apartmentCleanPrice} from './apartment';
+import {apartmentCleanPrice,apartmentSweepAt} from './apartment';
+import {placeFloorClutter,type FloorClutterGeometry} from './floorClutterLayout';
 import {rubles} from './money';
 
-const stepMs=apartmentCleanRoomMs/4;
-const steps=apartmentCleanMs/stepMs;
-const visitOf=(step:number)=>Math.min(locationIds.length-1,Math.floor(step/4));
-
 export function useApartmentSweep(action:ApartmentCleaning|null,active:boolean,paused:boolean,updated:number){
- const [clock,setClock]=useState<{id:string;step:number;offset:number}>();
- const id=action?.id,started=action?.started;
+ const [clock,setClock]=useState<{id:string;now:number}>();
+ const id=action?.id,started=action?.started,ends=action?.ends,cleanupLocation=action?.cleanupLocation;
  useLayoutEffect(()=>{
-  if(id===undefined||started===undefined||!active||paused)return;
-  const sessionId=id,startAt=started;
+  if(id===undefined||started===undefined||ends===undefined||!cleanupLocation||!active||paused)return;
+  const sessionId=id,session={started,ends,cleanupLocation};
   let timer:number|undefined;
   function tick(){
-   const elapsed=Math.max(0,gameNow()-startAt);
-   const step=Math.min(steps,Math.floor(elapsed/stepMs));
-   setClock(previous=>{
-    if(previous?.id===sessionId&&previous.step===step)return previous;
-    const visit=visitOf(step);
-    const offset=previous?.id===sessionId&&visitOf(previous.step)===visit?previous.offset:Math.min(apartmentCleanRoomMs,elapsed-visit*apartmentCleanRoomMs);
-    return {id:sessionId,step,offset};
-   });
-   if(step<steps)timer=window.setTimeout(tick,(step+1)*stepMs-elapsed);
+   const now=gameNow(),frame=apartmentSweepAt(session,now);
+   setClock({id:sessionId,now});
+   if(!frame.done)timer=window.setTimeout(tick,Math.max(1,Math.ceil(frame.nextChange-now)));
   }
   tick();
   return()=>window.clearTimeout(timer);
- },[id,started,active,paused]);
+ },[id,started,ends,cleanupLocation,active,paused]);
  if(!action)return;
- const elapsed=Math.max(0,updated-action.started);
- const step=clock?.id===action.id&&!paused?clock.step:Math.min(steps,Math.floor(elapsed/stepMs));
- const visit=visitOf(step);
- const location=locationIds[(locationIds.indexOf(action.cleanupLocation)+visit)%locationIds.length];
- const offset=clock?.id===action.id&&visitOf(clock.step)===visit?clock.offset:Math.min(apartmentCleanRoomMs,elapsed-visit*apartmentCleanRoomMs);
- return {location,offset,visit,cleared:step>=steps?3:step%4,done:step>=steps};
+ return apartmentSweepAt(action,clock?.id===action.id&&!paused?Math.max(clock.now,updated):updated);
 }
 
-export function ApartmentSweeper({outfit,wetness,hygiene,offset,paused,done}:{outfit:Outfit;wetness:HairWetness;hygiene:number;offset:number;paused:boolean;done:boolean}){
- return <div className="apartment-sweeper" data-paused={paused||undefined} aria-hidden="true"
-  style={{'--sweep-delay':`${-offset}ms`} as CSSProperties}>
-  <PixelAvatar outfit={outfit} wetness={wetness} hygiene={hygiene} pose={done?'idle':'walking'} runnyNose/>
-  {!done&&<PastelIcon name="clean"/>}
+export function ApartmentSweeper({outfit,wetness,hygiene,frame,geometry,paused}:{
+ outfit:Outfit;wetness:HairWetness;hygiene:number;frame:ReturnType<typeof apartmentSweepAt>;geometry?:FloorClutterGeometry;paused:boolean;
+}){
+ const spot=geometry&&placeFloorClutter(frame.location,geometry,frame.x,frame.depth,Math.min(geometry.width*.08,28),7);
+ return <div className="apartment-sweeper" data-paused={paused||undefined} data-facing-left={(spot?.x??frame.x)>63||undefined} aria-hidden="true"
+  style={{left:`${spot?.x??frame.x}%`,top:spot?`${spot.y}%`:undefined}}>
+  <PixelAvatar outfit={outfit} wetness={wetness} hygiene={hygiene} pose={frame.done?'idle':'mopping'} runnyNose/>
  </div>;
 }
 
@@ -70,7 +58,7 @@ export function ApartmentCleaningOffer({level,healthLoss,reason,onClose,onStart}
    <button type="button" className="event-close" aria-label="Закрыть уборку" disabled={busy} onClick={onClose}>×</button>
    <p>{level?`Грязь в квартире · ${level} из 7`:'Генеральная уборка'}</p>
    {healthLoss>0&&<p>Грязь отнимает {healthLoss} п. здоровья за сутки бодрствования.</p>}
-   <p>Петрашка уберёт все четыре локации за {apartmentCleanMs/1000} сек.</p>
+   <p>Петрашка уберёт все четыре локации за 1 минуту.</p>
    {reason&&<p role="status">{reason}</p>}
    {failed&&<p role="alert">Не удалось начать уборку. Попробуй ещё раз.</p>}
    <button type="button" className="poll-ok" disabled={busy||Boolean(reason)} onClick={()=>void start()}>

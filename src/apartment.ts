@@ -1,4 +1,4 @@
-import {apartmentCleanMs,locationIds,type Location} from './activities';
+import {apartmentCleanMs,locationIds,type ApartmentCleaning,type Location} from './activities';
 import {TUTORIAL} from './balance';
 import {dailyDay} from './dailyTasks';
 import type {Game} from './game';
@@ -8,6 +8,40 @@ export type Apartment={cleanDay:number;roaches?:{day:number;masks:Partial<Record
 export const apartmentCleanPrice=storedMoney(150);
 export const apartmentHealthLoss=[0,0,0,2,4,6,8,10] as const;
 export const apartmentRoaches=[0,0,0,0,0,2,5,8] as const;
+export const allSweepZones=0b111;
+const sweepOrders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]] as const;
+
+export function clearedBySweep(x:number,zones:number){
+ return Boolean(zones&(1<<(x<37?0:x<63?1:2)));
+}
+
+function sweepRoll(seed:number,index:number){
+ let bits=Math.imul(seed^index,0x45d9f3b);
+ bits=Math.imul(bits^(bits>>>16),0x45d9f3b);
+ return ((bits^(bits>>>16))>>>0)/2**32;
+}
+
+type SweepSession=Pick<ApartmentCleaning,'started'|'ends'|'cleanupLocation'>;
+export function apartmentSweepAt({started,ends,cleanupLocation}:SweepSession,now:number){
+ const duration=ends-started;
+ const elapsed=Math.max(0,Math.min(duration,now-started));
+ const roomDuration=duration/locationIds.length;
+ const visit=Math.min(locationIds.length-1,Math.floor(elapsed/roomDuration));
+ const location=locationIds[(locationIds.indexOf(cleanupLocation)+visit)%locationIds.length];
+ const roomElapsed=elapsed-visit*roomDuration;
+ const oneThird=Math.round(roomDuration/3),twoThirds=Math.round(2*roomDuration/3);
+ const slot=roomElapsed<oneThird?0:roomElapsed<twoThirds?1:2;
+ const slotStart=[0,oneThird,twoThirds][slot],slotEnd=[oneThird,twoThirds,roomDuration][slot];
+ const clearAt=slotStart+.8*(slotEnd-slotStart);
+ const swept=roomElapsed>=clearAt;
+ const seed=Math.floor(started)^Math.imul(visit+1,0x9e3779b1);
+ const order=sweepOrders[Math.floor(sweepRoll(seed,1)*sweepOrders.length)];
+ const cleared=order.slice(0,slot+Number(swept)).reduce<number>((mask,zone)=>mask|(1<<zone),0);
+ const zone=order[slot];
+ return {location,visit,slot,cleared,x:[30,50,70][zone]+(sweepRoll(seed,slot+2)-.5)*8,
+  depth:68+sweepRoll(seed,slot+5)*27,done:elapsed===duration,
+  nextChange:started+visit*roomDuration+(swept?slotEnd:clearAt)};
+}
 
 export function parseApartment(saved:Apartment|undefined):Apartment|undefined{
  if(!saved||!Number.isSafeInteger(saved.cleanDay))return;

@@ -194,10 +194,14 @@
  position:absolute;padding:2px;pointer-events:auto;
  transform:translateX(-50%);border:0;background:none;box-shadow:none;
 }
-.floor-mess svg{display:block;width:100%;height:100%;transition:filter .15s,opacity .2s}
+.floor-mess svg{display:block;width:100%;height:100%;transition:opacity .2s}
 .modern button.floor-mess:not(.mascot):not(.mini-stats button):is(:active,:focus-visible){outline:none;transform:translateX(-50%)}
 .floor-mess:not(:disabled):is(:hover,:focus-visible) svg{
- filter:drop-shadow(1px 0 #ffe59a) drop-shadow(-1px 0 #ffe59a) drop-shadow(0 1px #ffe59a) drop-shadow(0 -1px #ffe59a) drop-shadow(0 0 3px #ffe59a99);
+ animation:floor-mess-highlight 3s linear both;
+}
+@keyframes floor-mess-highlight{
+ 0%,94%{filter:drop-shadow(1px 0 #ffe59a) drop-shadow(-1px 0 #ffe59a) drop-shadow(0 1px #ffe59a) drop-shadow(0 -1px #ffe59a) drop-shadow(0 0 3px #ffe59a99)}
+ to{filter:none}
 }
 .modern button.floor-mess:disabled{opacity:1}
 .floor-mess.scrubbing svg{animation:floor-wipe 1.4s ease-out forwards}
@@ -239,7 +243,7 @@
 .modern button.placed-furniture[data-furniture=tray]:not(.mascot):not(.mini-stats button){width:min(85px,25%)}
 .furniture-art{width:100%;height:auto;display:block;pointer-events:none}
 .furniture-art[data-art-fit]{object-fit:contain}
-.modern .actor-position[class*="activity-"]{transition:transform 1.2s ease-in-out}
+.modern .actor-position[class*="activity-"]:not(.activity-computer){transition:transform 1.2s ease-in-out}
 @keyframes foam-bob{50%{transform:translateY(-7px)}}
 .pose-computer .leg{transform:translate(6px,2px) rotate(-68deg) scaleY(.82)}
 .pose-computer .arm{animation:typing .45s steps(2) infinite}
@@ -247,7 +251,7 @@
 @keyframes typing{0%,100%{transform:rotate(-64deg)}50%{transform:rotate(-78deg)}}
 .screen-spark{position:absolute;right:8%;top:52%;color:#91e1ff;animation:foam-bob .6s infinite}
 .toilet-spark{position:absolute;left:41%;top:78%;color:#f9d864;transform:rotate(75deg);animation:wet-drip 1s steps(5) infinite;pointer-events:none}
-@media(prefers-reduced-motion:reduce){.modern .actor-position[class*="activity-"]{transition:none}}
+@media(prefers-reduced-motion:reduce){.modern .actor-position[class*="activity-"]:not(.activity-computer){transition:none}}
 .activity-sleep .mascot,.actor-position[class*="activity-"] .mascot{pointer-events:none}
 
 .modern .bottom-nav button{min-width:0;padding-inline:2px}
@@ -256,13 +260,15 @@
 /* The glow follows the traced silhouettes in the room artwork. */
 .room-object-outline{
  position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;
- opacity:0;transition:opacity .18s ease;
+ opacity:0;
  filter:drop-shadow(0 0 4px #ffc97088);
 }
 .room-object-outline path{fill:#ffd99a19;stroke:#ffdda8;stroke-width:1.5px;stroke-linejoin:round}
 .modern button:is(.room-object,.placed-furniture,.room-speaker):not(.mascot):not(.mini-stats button):is(:focus-visible,:active){outline:none}
-:is(.room-object,.placed-furniture,.room-speaker):not(:disabled):is(:hover,:focus-visible,:active) .room-object-outline{opacity:1}
-.room-speaker:active .room-object-outline{transition-duration:0s}
+:is(.room-object,.placed-furniture,.room-speaker):not(:disabled):is(:hover,:focus-visible,:active) .room-object-outline{
+ animation:room-object-highlight 3s linear both;
+}
+@keyframes room-object-highlight{0%,94%{opacity:1}to{opacity:0}}
 .actor-activity{
  position:absolute;left:50%;bottom:calc(100% + 11px);transform:translateX(-50%);
  z-index:7;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;
@@ -271,9 +277,6 @@
 }
 .actor-activity span{color:#efd899;font-variant-numeric:tabular-nums}
 
-@media(prefers-reduced-motion:reduce){
- .room-object-outline{transition:none}
-}
 .modern .game-pages,.modern .home-layout,.modern .quick-care{min-width:0}
 .modern .game-page{width:100%;overflow-x:hidden}
 .modern button.room-object:not(.mascot):not(.mini-stats button):active{transform:none}

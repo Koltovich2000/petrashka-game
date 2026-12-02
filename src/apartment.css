@@ -34,26 +34,19 @@
 }
 .apartment-sweeping :is(.actor-position,.floor-shadow){visibility:hidden}
 .apartment-sweeper{
- position:absolute;z-index:4;left:50%;bottom:var(--room-floor,49px);
+ position:absolute;z-index:4;left:50%;top:calc(100% - var(--room-floor,49px));
  width:var(--room-avatar-size,clamp(205px,66vmin,350px));aspect-ratio:1;
- pointer-events:none;animation:apartment-sweep-path 8s linear var(--sweep-delay,0ms) both;
+ translate:-50% -97%;pointer-events:none;
 }
-.apartment-sweeper .pastel-icon{
- position:absolute;top:66%;left:58%;width:29%;height:34%;object-fit:contain;transform-origin:20% 20%;
- animation:apartment-sweep-broom .58s ease-in-out infinite alternate;
+.apartment-sweeper[data-facing-left] .pixel-avatar{scale:-1 1}
+.apartment-sweeper .avatar-mop{
+ transform-origin:79px 72px;
+ animation:apartment-mop-sway .68s ease-in-out infinite alternate;
 }
-.apartment-sweeper[data-paused] :is(.pastel-icon,.leg,.arm),.apartment-sweeper[data-paused]{animation-play-state:paused}
-@keyframes apartment-sweep-path{
- 0%,100%{transform:translate(-50%,0)}
- 24%{transform:translate(calc(-50% - 25cqw),-5cqh) scale(.93)}
- 49%{transform:translate(-50%,-12cqh) scale(.81)}
- 74%{transform:translate(calc(-50% + 25cqw),-6cqh) scale(.92)}
-}
-@keyframes apartment-sweep-broom{from{transform:rotate(-30deg)}to{transform:rotate(-9deg)}}
+.apartment-sweeper[data-paused] :is(.avatar-mop,.avatar-head){animation-play-state:paused}
+@keyframes apartment-mop-sway{from{transform:rotate(-18deg)}to{transform:rotate(17deg)}}
 @media(prefers-reduced-motion:reduce){
- .modern .photo-room button.apartment-roach:not(.mascot):not(.mini-stats button),.apartment-sweeper,.apartment-sweeper .pastel-icon{
+ .modern .photo-room button.apartment-roach:not(.mascot):not(.mini-stats button),.apartment-sweeper .avatar-mop{
   animation:none;transform:none;
  }
- .apartment-sweeper{transform:translateX(-50%)}
- .apartment-sweeper :is(.leg,.arm){animation:none}
 }

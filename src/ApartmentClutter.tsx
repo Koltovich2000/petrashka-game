@@ -1,5 +1,5 @@
-import {memo,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
-import {apartmentRoaches} from './apartment';
+import {memo,useLayoutEffect,useState,type CSSProperties,type RefObject} from 'react';
+import {allSweepZones,apartmentRoaches,clearedBySweep} from './apartment';
 import {locationIds,type Location} from './activities';
 import sock from './assets/apartment/sock.png';
 import chips from './assets/apartment/chips.png';
@@ -22,10 +22,6 @@ const debris=[
 const roachSpots=[[13,50],[83,59],[35,80],[69,32],[21,26],[88,20],[76,85],[43,23]] as const;
 const roachTravel=17;
 
-export function clearedBySweep(x:number,zones:number){
- return zones>=(x<37?1:x<63?2:3);
-}
-
 type Squash=(index:number,day:number)=>Promise<boolean>;
 function Roach({x,y,index,day,squashed,onSquash}:{x:number;y:number;index:number;day:number;squashed:boolean;onSquash?:Squash}){
  const [pressing,setPressing]=useState(false);
@@ -44,15 +40,11 @@ function Roach({x,y,index,day,squashed,onSquash}:{x:number;y:number;index:number
  </button>;
 }
 
-export const ApartmentClutter=memo(function ApartmentClutter({location,level,day,mask,cleared,furnitureKey,onSquash}:{
- location:Location;level:number;day:number;mask:number;cleared:number;furnitureKey:string;onSquash?:Squash;
-}){
- const visible=level>0&&cleared<3;
- const layer=useRef<HTMLDivElement>(null);
- const [geometry,setGeometry]=useState<FloorClutterGeometry>();
+export function useFloorClutterGeometry(stage:RefObject<HTMLElement|null>,active:boolean,location:Location,furnitureKey:string){
+ const [layout,setLayout]=useState<{location:Location;geometry:FloorClutterGeometry}>();
  useLayoutEffect(()=>{
-  const scene=layer.current?.closest('.photo-room');
-  if(!visible||!scene)return;
+  const scene=stage.current;
+  if(!active||!scene)return;
   const navigation=scene.querySelector('.locations');
   const furniture=Array.from(scene.querySelectorAll('.placed-furniture,[data-dog-obstacle]'),
    node=>node.querySelector('.furniture-art')??node);
@@ -68,7 +60,7 @@ export const ApartmentClutter=memo(function ApartmentClutter({location,level,day
    });
    const next={width:rect.width,height:rect.height,bottom,obstacles};
    const key=JSON.stringify(next);
-   if(signature!==key){signature=key;setGeometry(next);}
+   if(signature!==key){signature=key;setLayout({location,geometry:next});}
   }
   measure();
   const observer=new ResizeObserver(measure);
@@ -76,22 +68,26 @@ export const ApartmentClutter=memo(function ApartmentClutter({location,level,day
   if(navigation)observer.observe(navigation);
   for(const node of furniture)observer.observe(node);
   return()=>observer.disconnect();
- },[visible,location,furnitureKey]);
+ },[stage,active,location,furnitureKey]);
+ return layout?.location===location?layout.geometry:undefined;
+}
 
- if(!visible)return null;
+export const ApartmentClutter=memo(function ApartmentClutter({location,level,day,mask,cleared,geometry,onSquash}:{
+ location:Location;level:number;day:number;mask:number;cleared:number;geometry?:FloorClutterGeometry;onSquash?:Squash;
+}){
+ if(!level||cleared===allSweepZones||!geometry)return null;
  const locationIndex=locationIds.indexOf(location);
  const position=(x:number,y:number,halfWidth:number,halfHeight:number)=>{
-  if(!geometry)return;
   const point=placeFloorClutter(location,geometry,locationIndex%2===0?x:100-x,y+(locationIndex>=2?5:0),halfWidth,halfHeight);
   return point&&!clearedBySweep(point.x,cleared)?point:undefined;
  };
- return <div ref={layer} className="apartment-clutter" data-dirt={level}>
+ return <div className="apartment-clutter" data-dirt={level}>
   {dust.slice(0,dustCount[level]).map(([x,y,size],i)=>{
    const point=position(x,y,size/2+2,9+size*.1);
    return point&&<i key={i} className="apartment-dust" aria-hidden="true" style={{left:`${point.x}%`,top:`${point.y}%`,width:size}}/>;
   })}
   {debris.map(([stage,art,x,y,size,angle],i)=>{
-   if(stage>level||!geometry)return null;
+   if(stage>level)return null;
    const halfSize=Math.min(size,geometry.width*.12)/2;
    const radians=Math.abs(angle)*Math.PI/180;
    const cos=Math.cos(radians),sin=Math.sin(radians);
