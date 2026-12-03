@@ -21,12 +21,19 @@ const tables=`
   admin_id TEXT NOT NULL, operation_id TEXT NOT NULL, player_id TEXT NOT NULL,
   at BIGINT NOT NULL, request TEXT NOT NULL, details TEXT NOT NULL,
   PRIMARY KEY(admin_id,operation_id)
+ );
+ CREATE TABLE IF NOT EXISTS petrashka_suggestions (
+  id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES petrashka_players(id),
+  player_name TEXT NOT NULL, body TEXT NOT NULL, created_at BIGINT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','reviewing','done'))
  );${worldTables};${notificationTables}`;
 const indexes=`
  CREATE INDEX IF NOT EXISTS petrashka_road_records_by_distance ON petrashka_road_records(distance DESC,achieved_at,player_id);
  CREATE INDEX IF NOT EXISTS petrashka_players_last_seen ON petrashka_players(last_seen_at DESC,id);
  CREATE INDEX IF NOT EXISTS petrashka_polls_date ON petrashka_polls(started_at DESC,id DESC);
- CREATE INDEX IF NOT EXISTS petrashka_admin_actions_date ON petrashka_admin_actions(at DESC,admin_id,operation_id)`;
+ CREATE INDEX IF NOT EXISTS petrashka_admin_actions_date ON petrashka_admin_actions(at DESC,admin_id,operation_id);
+ CREATE INDEX IF NOT EXISTS petrashka_suggestions_date ON petrashka_suggestions(created_at DESC,id);
+ CREATE INDEX IF NOT EXISTS petrashka_suggestions_by_status ON petrashka_suggestions(status,created_at DESC,id)`;
 const pageSize=20;
 const roadPageSize=10;
 const writeRoadRecord=`INSERT INTO petrashka_road_records(player_id,distance,achieved_at) VALUES(?,?,?)
@@ -119,6 +126,28 @@ function playerQueries(query,change,changeAll,close,world,notifications,sqlite=f
       THEN excluded.last_seen_at ELSE petrashka_players.last_seen_at END`,[id,displayName,at]);
   },
   async player(id){return (await query(playerWithLimits,[id]))[0];},
+  async addSuggestion({id,playerId,playerName,text,createdAt}){
+   const [created]=await query(`INSERT INTO petrashka_suggestions(id,player_id,player_name,body,created_at)
+    VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id`,[id,playerId,playerName,text,createdAt]);
+   if(created)return true;
+   const [previous]=await query('SELECT player_id,body FROM petrashka_suggestions WHERE id=?',[id]);
+   return previous?.player_id===playerId&&previous.body===text;
+  },
+  async suggestions(page,status){
+   const where=status?' WHERE status=?':'';
+   const args=status?[status]:[];
+   const [count]=await query('SELECT COUNT(*) AS total FROM petrashka_suggestions'+where,args);
+   const pages=Math.max(1,Math.ceil(Number(count.total)/pageSize));
+   page=Math.min(page,pages);
+   const rows=await query(`SELECT id,player_name,body,created_at,status FROM petrashka_suggestions${where}
+    ORDER BY created_at DESC,id LIMIT ? OFFSET ?`,[...args,pageSize,(page-1)*pageSize]);
+   return {page,pages,entries:rows.map(row=>({id:row.id,playerName:row.player_name,text:row.body,
+    createdAt:Number(row.created_at),status:row.status}))};
+  },
+  async setSuggestionStatus(id,status){
+   const [updated]=await query('UPDATE petrashka_suggestions SET status=? WHERE id=? RETURNING id',[status,id]);
+   return Boolean(updated);
+  },
   async statLimits(){
    const [row]=await query(readStatLimits,[]);
    return decodeStatLimits(row.limits);

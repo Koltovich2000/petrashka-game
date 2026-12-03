@@ -10,11 +10,12 @@ import {adminLabels,defaultStatLimits,statKeys} from '../src/adminTypes.ts';
 import {decodeStatLimits} from './world-store.mjs';
 import {playerLevel} from '../src/economy.ts';
 import {gameTime,pollGiftPrefix,pollLimits} from '../src/world.ts';
-import {characterNameKey,parseCharacterName} from '../src/characterName.ts';
+import {characterNameKey,defaultCharacterName,parseCharacterName} from '../src/characterName.ts';
 import {hospitalQuote} from '../src/hospital.ts';
 import {hospitalCheckoutActive,hospitalPayments} from './hospital-payments.mjs';
 import {hospitalAdsConfig,hospitalAdsStatus,startHospitalAd,cancelHospitalAd,matchesRewardSecret,recordHospitalAd} from './hospital-ads.mjs';
 import {createNotifications} from './notifications.mjs';
+import {isSuggestionId,parseSuggestionText} from '../src/suggestions.ts';
 
 function history(before,after,at,method='rubles'){
  const h=after.hospital,prev=before.hospital;
@@ -152,6 +153,8 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    return row?describe(row,settleGame(readState(row.state,gameAt,decodeStatLimits(row.shared_limits)),gameAt,pauses,now)):null;
   },
   async journal(page){return (await getStore()).journal(page);},
+  async suggestions(page,status){return (await getStore()).suggestions(page,status);},
+  async setSuggestionStatus(id,status){return (await getStore()).setSuggestionStatus(id,status);},
   async statLimits(){return (await getStore()).statLimits();},
   async adjustPlayers(adminId,id,request){
    const store=await getStore();
@@ -216,6 +219,16 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
    try{
     const store=await getStore();
     const command=body.command;
+    if(command.kind==='submitSuggestion'){
+     const text=parseSuggestionText(command.text);
+     if(!text||!isSuggestionId(command.id))return json(res,400,{error:'invalid_suggestion'});
+     const player=await store.player(id);
+     const state=player?.state?JSON.parse(player.state):null;
+     if(!state?.introCompleted)return json(res,409,{error:'suggestion_profile_required'});
+     const playerName=parseCharacterName(state.characterName)??defaultCharacterName;
+     const saved=await store.addSuggestion({id:command.id,playerId:id,playerName,text,createdAt:clock()});
+     return saved?json(res,200,{ok:true}):json(res,409,{error:'suggestion_conflict'});
+    }
     if(command.kind==='roadRanking'){
      if(!Number.isSafeInteger(command.page)||command.page<1)return json(res,400,{error:'invalid_page'});
      return json(res,200,await store.roadRanking(id,command.page));
@@ -300,6 +313,10 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      notifications:notificationStatus,hospitalPaymentPending:hospitalCheckoutActive(state,at),hospitalAds:hospitalAdsStatus(state,ads,at),hospitalAdAttempt,renameAds:renameAdsStatus(state,ads,at),renameAdAttempt});
    }catch(error){
     if(error.code==='character_name_taken')return json(res,409,{error:error.code});
+    if(body.command.kind==='submitSuggestion'){
+     console.error('Suggestion storage failed',error.code??error.name);
+     return json(res,503,{error:'suggestion_unavailable'});
+    }
     console.error('Game state transaction failed',error);
     return json(res,503,{error:'game_state_unavailable'});
    }

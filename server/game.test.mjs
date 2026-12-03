@@ -11,6 +11,7 @@ import {availableFloorCoin,nextFloorCoinChange} from '../src/floorCoin.ts';
 import {locationIds} from '../src/activities.ts';
 import {displayMoney} from '../src/money.ts';
 import {TUTORIAL} from '../src/balance.ts';
+import {maxSuggestionLength} from '../src/suggestions.ts';
 import {applyClothing} from '../src/economy.ts';
 import {clothingPrice} from '../src/wardrobe.ts';
 import {issueGameSession,gameSessionId} from './game-session.mjs';
@@ -814,6 +815,51 @@ test('in-game messages queue for offline players, persist receipts and reject un
  assert.equal((await sync()).data.world.message,undefined);
  assert.equal((await sync('333')).data.world.message.id,first.id);
  assert.equal((await sync('444')).data.world.message,undefined);
+});
+
+test('suggestions store the signed-in player, survive retries and are listed only for admins',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-suggestions-'));
+ const databasePath=join(directory,'game.sqlite');
+ let now=Date.now();
+ const botToken='temporary-suggestions-test-secret';
+ const options={botToken,adminIds:'111',game:{databasePath,databaseUrl:'',clock:()=>now},gifts:{databasePath:':memory:'}};
+ const store=await openGameStore(databasePath);
+ await store.change('222',()=>({state:{...fresh(now),characterName:'Рыжик'},events:[]}));
+ await store.change('333',()=>({state:{...fresh(now),characterName:'Полосатик'},events:[]}));
+ await store.close();
+ let server=createAppServer(options);
+ t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
+ const request=(url,player,body)=>appRequest(server,url,body,player?{authorization:'Bearer '+issueGameSession(player,botToken)}:{});
+ const submit=(player,command)=>request('/api/game',player,{location:'room',command:{kind:'submitSuggestion',...command}});
+ const inbox='/api/admin/suggestions';
+ const first={id:randomUUID(),text:'  Добавьте игры с собакой.\nИ игрушки для неё!  ',playerName:'Чужое имя'};
+ assert.equal((await submit(undefined,first)).status,401);
+ assert.equal((await submit('444',first)).status,409);
+ assert.equal((await submit('222',{...first,text:'\n '})).status,400);
+ assert.equal((await submit('222',{...first,text:'а'.repeat(maxSuggestionLength+1)})).status,400);
+ assert.equal((await request(inbox,'222')).status,403);
+ assert.equal((await request(inbox,'222',{id:first.id,status:'done'})).status,403);
+ const createdAt=now;
+ const retries=await Promise.all([submit('222',first),submit('222',first)]);
+ assert.deepEqual(retries.map(reply=>reply.status),[200,200]);
+ assert.equal((await submit('222',{...first,text:'Другой текст'})).status,409);
+ assert.equal((await submit('333',first)).status,409);
+ now+=1000;
+ const second={id:randomUUID(),text:'Добавьте зимние украшения'};
+ assert.equal((await submit('333',second)).status,200);
+ const listed=(await request(inbox,'111')).data;
+ assert.deepEqual(listed.entries,[
+  {id:second.id,playerName:'Полосатик',text:second.text,createdAt:now,status:'new'},
+  {id:first.id,playerName:'Рыжик',text:first.text.trim(),createdAt,status:'new'},
+ ]);
+ assert.equal((await request(inbox,'111',{id:first.id,status:'invalid'})).status,400);
+ assert.equal((await request(inbox,'111',{id:randomUUID(),status:'done'})).status,404);
+ assert.equal((await request(inbox,'111',{id:first.id,status:'reviewing'})).status,200);
+ server.emit('close');
+ server=createAppServer(options);
+ assert.equal((await request(inbox+'?status=new','111')).data.entries[0].id,second.id);
+ assert.deepEqual((await request(inbox+'?status=reviewing','111')).data.entries.map(entry=>entry.id),[first.id]);
+ assert.equal((await request(inbox+'?status=invalid','111')).status,400);
 });
 
 test('poll gifts credit only real matching voters once and send only them a private in-game notice',async t=>{

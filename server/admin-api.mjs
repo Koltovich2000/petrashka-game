@@ -1,6 +1,7 @@
 import {adminLabels,statKeys} from '../src/adminTypes.ts';
 import {parseGiftWish} from '../src/giftWish.ts';
 import {pollLimits} from '../src/world.ts';
+import {isSuggestionId,isSuggestionStatus} from '../src/suggestions.ts';
 import {gameSessionId} from './game-session.mjs';
 
 const uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -94,11 +95,20 @@ export function createAdminApi({botToken,admins,game,gifts}){
      return found?reply(res,200,{player:found}):reply(res,404,{error:'player_not_found'});
     }
     if(path==='/api/admin/journal')return reply(res,200,await game.journal(page));
+    if(path==='/api/admin/suggestions'){
+     const status=params.get('status');
+     if(status!==null&&!isSuggestionStatus(status))return reply(res,400,{error:'invalid_suggestion_status'});
+     return reply(res,200,await game.suggestions(page,status));
+    }
     if(path==='/api/admin/gifts')return reply(res,200,await gifts.adminPage(page));
     if(path==='/api/admin/world')return reply(res,200,await game.world(adminId));
    }
-   if(req.method==='POST'&&(player||path==='/api/admin/players/adjust'||path==='/api/admin/gifts'||path==='/api/admin/world')){
+   if(req.method==='POST'&&(player||path==='/api/admin/players/adjust'||path==='/api/admin/gifts'||path==='/api/admin/world'||path==='/api/admin/suggestions')){
     const body=await readCommand(req);
+    if(path==='/api/admin/suggestions'){
+     if(!isSuggestionId(body?.id)||!isSuggestionStatus(body.status))return reply(res,400,{error:'invalid_suggestion_status'});
+     return await game.setSuggestionStatus(body.id,body.status)?reply(res,200,{ok:true}):reply(res,404,{error:'suggestion_not_found'});
+    }
     if(path==='/api/admin/world'){
      if(body?.kind==='broadcast'){
       const text=typeof body.text==='string'?body.text.trim():'';
