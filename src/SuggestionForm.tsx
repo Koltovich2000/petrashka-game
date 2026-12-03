@@ -1,13 +1,21 @@
 import {useId,useRef,useState,type FormEvent} from 'react';
 import type {Location} from './activities';
-import {maxSuggestionLength,parseSuggestionText} from './suggestions';
+import {maxSuggestionLength,newSuggestionId,parseSuggestionText} from './suggestions';
 
 const errors:Record<string,string>={
  expired_session:'Сессия истекла. Открой игру заново через бота.',
  suggestion_profile_required:'Сначала закончи вступление и выбери имя персонажа.',
  invalid_suggestion:`Напиши предложение до ${maxSuggestionLength} символов.`,
 };
-const retryMessage='Не удалось отправить предложение. Попробуй ещё раз.';
+const retryMessage='Связь с сервером прервалась. Текст остался в форме, попробуй отправить ещё раз.';
+
+function submissionError(status:number,code:unknown,receivedGameState:boolean){
+ if(status===401)return errors.expired_session;
+ if(typeof code==='string'&&Object.hasOwn(errors,code))return errors[code];
+ if(status===404||receivedGameState)return 'Сервер игры ещё не поддерживает отправку предложений. Текст остался в форме.';
+ if(status>=500)return 'Сервер не смог сохранить предложение. Текст остался в форме, попробуй немного позже.';
+ return 'Предложение не сохранено. Попробуй отправить ещё раз.';
+}
 
 export function SuggestionForm({token,location}:{token?:string;location:Location}){
  const input=useId();
@@ -26,16 +34,17 @@ export function SuggestionForm({token,location}:{token?:string;location:Location
   const controller=new AbortController();
   const timeout=window.setTimeout(()=>controller.abort(),12_000);
   try{
-   const operation=request.current?.text===message?request.current:{id:crypto.randomUUID(),text:message};
+   const operation=request.current?.text===message?request.current:{id:newSuggestionId(),text:message};
    request.current=operation;
    const response=await fetch('/api/game',{
     method:'POST',signal:controller.signal,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
     body:JSON.stringify({location,command:{kind:'submitSuggestion',...operation}}),
    });
-   const result=await response.json();
+   const result=await response.json().catch(()=>null);
+   if(controller.signal.aborted)throw new Error('Suggestion request timed out');
    if(!response.ok||result?.ok!==true){
     if(result?.error==='suggestion_conflict')request.current=undefined;
-    setError(errors[result?.error]??retryMessage);
+    setError(submissionError(response.status,result?.error,Boolean(response.ok&&result?.state)));
     return;
    }
    request.current=undefined;setText('');setSent(true);
