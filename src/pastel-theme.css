@@ -366,11 +366,26 @@
  background:linear-gradient(145deg,#fff1f3,#e7d5f8);
  box-shadow:inset 0 1px #fff9fd,0 3px 9px #15112763;
 }
-.pastel-ui .outfit-details button:not(.mascot):not(.mini-stats button),
-.pastel-ui .dog-care-panel button:not(.mascot):not(.mini-stats button) {
+.pastel-ui .outfit-details button:not(.mascot):not(.mini-stats button) {
  border-color:#c49ce2;
  background:linear-gradient(#f6e8ff,#d9bcf1);
  color:var(--ink);
+}
+.pastel-ui :is(.furniture-catalog,.dog-care-panel) button:not(.mascot):not(.mini-stats button) {
+ border-color:#664095;
+ background:linear-gradient(#7852b1,#60388f);
+ box-shadow:inset 0 1px #e3c3ff80,0 3px 6px #66428d40;
+ color:#fff9ff;
+}
+.pastel-ui :is(.furniture-catalog,.dog-care-panel) button:disabled:not(.mascot):not(.mini-stats button) {
+ border-color:#9b6ebf;
+ background:linear-gradient(#e2cef6,#ccafea);
+ box-shadow:inset 0 1px #f7e9ff;
+ color:#4e3267;
+ opacity:1;
+}
+.pastel-ui :is(.furniture-catalog,.dog-care-panel) button:focus-visible:not(.mascot):not(.mini-stats button) {
+ outline-color:#522776;
 }
 .pastel-ui .outfit-details :is(small,.muted),
 .pastel-ui .dog-care-panel small {color:#594269}
