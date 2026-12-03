@@ -5,14 +5,15 @@ import {rubles} from './economy';
 import {maxGiftWishLength} from './giftWish';
 import {GiftArtwork} from './GiftArtwork';
 import {AdminWorld,type WorldCommand} from './AdminWorld';
+import {isSuggestionStatus,suggestionStatuses,type GameSuggestion,type SuggestionStatus} from './suggestions';
 import type {WorldState} from './world';
 import './admin.css';
 
-type Section='players'|'gifts'|'journal'|'world';
 type Page={page:number;pages:number};
 type PlayersPage=Page&{total:number;active:number;players:PlayerSummary[]};
 type GiftsPage=Page&{total:number;gifts:AdminGift[]};
 type JournalPage=Page&{entries:AdminJournalEntry[]};
+type SuggestionsPage=Page&{entries:GameSuggestion[]};
 type PlayerCommand={kind:'edit';values:AdminValues}|{kind:'credit';amount:number};
 type GiftCommand={kind:'edit';anonymous?:boolean;wish?:string}|{kind:'move';position:number}|{kind:'remove'|'reset'};
 type Request=<T>(path:string,body?:object,signal?:AbortSignal)=>Promise<T>;
@@ -20,7 +21,8 @@ type BulkCommand={fields:PlayerStat[];delta:number};
 type ChangeAll=(command:BulkCommand)=>Promise<{changed:boolean}>;
 type ChangePlayer=(id:string,command:PlayerCommand)=>Promise<PlayerDetails>;
 const fields=Object.keys(adminLabels) as AdminField[];
-const sectionLabels={players:'Игроки',gifts:'Подарки',journal:'Журнал',world:'Управление'} as const;
+const sectionLabels={players:'Игроки',gifts:'Подарки',journal:'Журнал',world:'Управление',suggestions:'Предложения'} as const;
+type Section=keyof typeof sectionLabels;
 const date=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'});
 const errors:Record<string,string>={
  expired_session:'Сессия истекла. Открой игру заново через бота.',admin_required:'Доступ к админ-панели закрыт.',
@@ -36,6 +38,7 @@ const errors:Record<string,string>={
  poll_gift_no_recipients:'Пока никто из игроков не выбрал твой вариант.',
  stat_limit:'Значение слишком велико. Уменьши число пунктов.',
  invalid_admin_command:'Проверь введённые значения.',invalid_gift_command:'Проверь пожелание и номер позиции.',
+ invalid_suggestion_status:'Выбери статус из списка.',suggestion_not_found:'Предложение не найдено. Обнови список.',
 };
 
 function useResource<T>(request:Request,path:string){
@@ -296,6 +299,50 @@ function Journal({request}:{request:Request}){
  </section>;
 }
 
+function SuggestionInbox({request}:{request:Request}){
+ const [filter,setFilter]=useState<SuggestionStatus|''>('');
+ const [page,setPage]=useState(1);
+ const inbox=useResource<SuggestionsPage>(request,`/suggestions?page=${page}${filter?'&status='+filter:''}`);
+ const {data}=inbox;
+ const mutation=useMutation();
+ const statuses=Object.entries(suggestionStatuses).map(([id,label])=><option key={id} value={id}>{label}</option>);
+
+ function change(id:string,value:string){
+  if(!isSuggestionStatus(value))return;
+  void mutation.run(async()=>{
+   await request('/suggestions',{id,status:value});
+   inbox.reload();
+  });
+ }
+
+ return <section className="admin-section admin-suggestions" aria-label="Предложения игроков">
+  <h3>Предложения игроков</h3>
+  <div className="admin-inline">
+   <label>Фильтр по статусу <select value={filter} disabled={mutation.busy} onChange={event=>{
+    const value=event.currentTarget.value;
+    setPage(1);setFilter(isSuggestionStatus(value)?value:'');
+   }}>
+    <option value="">Все предложения</option>{statuses}
+   </select></label>
+   <button type="button" disabled={mutation.busy} onClick={inbox.reload}>Обновить</button>
+  </div>
+  {mutation.error&&<p role="alert">{mutation.error}</p>}
+  <Feedback error={inbox.error} reload={inbox.reload}>
+   {data?<>
+    {data.entries.length?<ul className="admin-list admin-journal">{data.entries.map(entry=><li key={entry.id}>
+     <div className="admin-suggestion-header">
+      <strong><bdi>{entry.playerName}</bdi></strong>
+      <time className="admin-muted" dateTime={new Date(entry.createdAt).toISOString()}>{date.format(entry.createdAt)}</time>
+     </div>
+     <p className="admin-suggestion-text" dir="auto">{entry.text}</p>
+     <label>Статус <select value={entry.status} disabled={mutation.busy} onChange={event=>change(entry.id,event.currentTarget.value)}>{statuses}</select></label>
+    </li>)}</ul>:<p className="admin-muted">Предложений пока нет.</p>}
+    <Pagination data={data} onPage={setPage}/>
+   </>:<p role="status">Загружаем предложения…</p>}
+  </Feedback>
+ </section>;
+}
+
 function WorldControls({request}:{request:Request}){
  const [world,setWorld]=useState<WorldState>();
  const [error,setError]=useState('');
@@ -379,7 +426,11 @@ export function AdminDashboard({token,onOpenChange}:{token:string;onOpenChange:(
     <nav aria-label="Разделы админ-панели">{(Object.keys(sectionLabels) as Section[]).map(tab=><button type="button" key={tab}
      aria-pressed={section===tab} onClick={()=>setSection(tab)}>{sectionLabels[tab]}</button>)}</nav>
    </div>
-   {open&&(section==='players'?<Players request={request} changePlayer={changePlayer} changeAll={changeAll}/>:section==='gifts'?<Gifts request={request}/>:section==='journal'?<Journal request={request}/>:<WorldControls request={request}/>)}
+   {open&&section==='players'&&<Players request={request} changePlayer={changePlayer} changeAll={changeAll}/>}
+   {open&&section==='gifts'&&<Gifts request={request}/>}
+   {open&&section==='journal'&&<Journal request={request}/>}
+   {open&&section==='world'&&<WorldControls request={request}/>}
+   {open&&section==='suggestions'&&<SuggestionInbox request={request}/>}
   </dialog>
  </>;
 }

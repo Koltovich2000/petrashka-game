@@ -9,7 +9,7 @@ export function NotificationSettings({status,onChange,offer=false}:Props){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  async function change(enabled:boolean){
-  if(busy)return;
+  if(busy||status.enabled)return;
   setBusy(true);setError('');
   try{
    const allowed=enabled&&(status.granted||await requestNotificationAccess());
@@ -23,9 +23,10 @@ export function NotificationSettings({status,onChange,offer=false}:Props){
   <p>Сообщения от бота о потребностях Петрашки, новых голосованиях и долгом отсутствии. Под каждым сообщением будет кнопка «🎮 Играть».</p>
   {!status.configured&&<p className="muted">Уведомления пока недоступны.</p>}
   {status.enabled&&!status.granted&&<p role="status">Ожидаем разрешение от Telegram. Если оно не подтверждается, открой игру заново.</p>}
-  <button type="button" disabled={busy||!status.configured} aria-pressed={status.enabled}
-   onClick={()=>void change(!status.enabled)}>{busy?'Сохраняем…':status.enabled?'Отключить уведомления':'Включить уведомления'}</button>
-  {offer&&<button type="button" disabled={busy} onClick={()=>void change(false)}>Не сейчас</button>}
+  {status.enabled&&status.granted&&<p role="status">Уведомления включены.</p>}
+  {!status.enabled&&<button type="button" disabled={busy||!status.configured}
+   onClick={()=>void change(true)}>{busy?'Сохраняем…':'Включить уведомления'}</button>}
+  {offer&&!status.enabled&&<button type="button" disabled={busy} onClick={()=>void change(false)}>Не сейчас</button>}
   {error&&<p role="alert">{error}</p>}
  </section>;
 }

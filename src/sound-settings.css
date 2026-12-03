@@ -214,3 +214,42 @@ html[data-effects=light] .sound-settings::backdrop {backdrop-filter:none}
 .sound-settings-notifications h2 {margin:9px 0 0;font-size:1.1em}
 .sound-settings-notifications p {margin:6px 0;line-height:1.45}
 .sound-settings-notifications button {padding:6px 8px}
+.modern button.sound-settings-suggestion:not(.mascot):not(.mini-stats button) {
+ margin-top:4cqw;
+ min-height:40px;
+ padding:8px 10px;
+ border-color:#dfbaff;
+ border-radius:12px;
+ background:#583778ec;
+ color:#fff5ff;
+ font-size:clamp(12px,4cqw,17px);
+ font-weight:700;
+ line-height:1.25;
+}
+.sound-settings-card[data-suggestion] {padding-top:max(56px,15cqw)}
+.sound-settings-card[data-suggestion] .sound-settings-heading {font-size:clamp(19px,6cqw,30px);line-height:1.15}
+.sound-settings-card[data-suggestion] .sound-settings-heading::before,
+.sound-settings-card[data-suggestion] .sound-settings-heading::after {content:none}
+.game-suggestion-form {display:grid;gap:9px;min-width:0;font-size:clamp(13px,4cqw,17px)}
+.game-suggestion-form textarea {
+ width:100%;
+ min-width:0;
+ min-height:100px;
+ resize:vertical;
+ padding:10px;
+ border:1.5px solid #e8c1ff;
+ border-radius:12px;
+ background:#362050;
+ color:#fff5ff;
+ font:inherit;
+ font-size:max(16px,1em);
+}
+.game-suggestion-form p {margin:0;line-height:1.35}
+.game-suggestion-form [role=alert] {color:#ffd0dd}
+.modern .game-suggestion-form button.gold-button:not(.mascot):not(.mini-stats button) {
+ justify-self:center;
+ width:auto;
+ min-height:40px;
+ padding:8px 22px;
+ border-radius:99px;
+}

@@ -397,7 +397,7 @@ function App({profile}: {profile?:TelegramProfile}){
  <div className={'toast '
 +(toast||error?'visible':'')} role="status">{error||toast}</div>
  {profile&&notifications?.configured&&!notifications.prompted&&!onboarding&&!world?.paused&&!help&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Разрешить уведомления"><NotificationSettings status={notifications} onChange={changeNotifications} offer/></section></div>}
- {help&&<SoundSettings settings={audioSettings}
+ {help&&<SoundSettings settings={audioSettings} gameToken={gameToken} location={location}
   onChange={(channel,value)=>{getSoundContext();changeVolume(channel,value);}}
   onSave={()=>{saveVolume();setHelp(false);}} onClose={()=>setHelp(false)}
   notifications={profile&&notifications&&<NotificationSettings status={notifications} onChange={changeNotifications}/>}/>}

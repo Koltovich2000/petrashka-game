@@ -1,4 +1,7 @@
-import {useId,useLayoutEffect,useRef,type CSSProperties,type ReactNode} from 'react';
+import {useId,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import type {Location} from './activities';
+import {SuggestionForm} from './SuggestionForm';
+import {suggestionTitle} from './suggestions';
 import musicIcon from './assets/sound-settings/music.png';
 import effectsIcon from './assets/sound-settings/speaker.png';
 import saveIcon from './assets/sound-settings/save.png';
@@ -16,23 +19,40 @@ type Props={
  onSave:()=>void;
  onClose:()=>void;
  notifications?:ReactNode;
+ gameToken?:string;
+ location:Location;
 };
 
-export function SoundSettings({settings,onChange,onSave,onClose,notifications}:Props){
+export function SoundSettings({settings,onChange,onSave,onClose,notifications,gameToken,location}:Props){
  const dialog=useRef<HTMLDialogElement>(null);
  const title=useId();
+ const [writing,setWriting]=useState(false);
+ const suggestionButton=useRef<HTMLButtonElement>(null);
+ const restoreFocus=useRef(false);
 
  useLayoutEffect(()=>{
   const element=dialog.current;
   element?.showModal();
   return()=>{element?.close();};
  },[]);
+ useLayoutEffect(()=>{
+  if(!writing&&restoreFocus.current){
+   restoreFocus.current=false;
+   suggestionButton.current?.focus();
+  }
+ },[writing]);
+
+ function close(){
+  if(writing){restoreFocus.current=true;setWriting(false);}
+  else onClose();
+ }
 
  return <dialog ref={dialog} className="sound-settings" aria-labelledby={title}
-  onCancel={event=>{event.preventDefault();onClose();}} onClick={event=>event.stopPropagation()}>
-  <div className="sound-settings-card">
-   <button type="button" className="sound-settings-close" aria-label="Закрыть" autoFocus onClick={onClose}>×</button>
-   <h2 className="sound-settings-heading" id={title}>Настройки звука</h2>
+  onCancel={event=>{event.preventDefault();close();}} onClick={event=>event.stopPropagation()}>
+  <div className="sound-settings-card" data-suggestion={writing||undefined}>
+   <button type="button" className="sound-settings-close" aria-label={writing?'Назад к настройкам':'Закрыть'} autoFocus={!writing} onClick={close}>×</button>
+   <h2 className="sound-settings-heading" id={title}>{writing?suggestionTitle:'Настройки звука'}</h2>
+   {writing?<SuggestionForm token={gameToken} location={location}/>:<>
    <div className="sound-settings-fields">
     {controls.map(({id,title:labelText,label,icon})=>{
      const volume=Math.round(settings[id]*100);
@@ -53,6 +73,8 @@ export function SoundSettings({settings,onChange,onSave,onClose,notifications}:P
     <summary>Уведомления Telegram</summary>
     {notifications}
    </details>}
+   <button ref={suggestionButton} type="button" className="sound-settings-suggestion" onClick={()=>setWriting(true)}>{suggestionTitle}</button>
+   </>}
   </div>
  </dialog>;
 }
