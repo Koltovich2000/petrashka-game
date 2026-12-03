@@ -31,3 +31,10 @@ export function nextFloorCoinChange(wallTime:number){
  const startedAt=Math.floor(wallTime/interval)*interval;
  return startedAt+(wallTime-startedAt<hour?hour:interval);
 }
+
+export function remainingFloorCoins(game:Pick<Game,'floorCoinClaim'>,now:number,until:number){
+ const slot=Math.floor(now/interval);
+ const firstWindow=slot+Number(now>=slot*interval+hour);
+ const firstUnclaimed=Math.max(firstWindow,(game.floorCoinClaim??-1)+1);
+ return Math.max(0,Math.ceil(until/interval)-firstUnclaimed);
+}

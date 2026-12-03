@@ -98,6 +98,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const [tourBusy,setTourBusy]=useState(false);
  const [tourError,setTourError]=useState('');
  const tourSection=isTourSection(game.tourSection)?game.tourSection:undefined;
+ const homeTour=tourSection==='clean'||tourSection==='computer'?tourSection:undefined;
  const inCareTutorial=game.introCompleted&&game.tutorial<TUTORIAL.done;
  const onboarding=inCareTutorial||Boolean(tourSection);
  const guideActive=onboarding&&!world?.paused&&!adminOpen;
@@ -111,7 +112,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const activityBusy=Boolean(game.roomAction||game.restUntil!==null||game.sleepUntil!==null);
  function noticeOnClick(event:MouseEvent<HTMLDivElement>){
   const current=ref.current;
-  if(current.health===0)return;
+  if(current.health===0||homeTour)return;
   const target=event.target as Element;
   if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin,.apartment-roach'))return;
   const kind=current.roomAction?.kind;
@@ -284,15 +285,19 @@ function App({profile}: {profile?:TelegramProfile}){
   const result=await send({kind:'discharge',startedAt,cost,balance});
   return Boolean(result&&!result.state.hospital);
  }
+ function showTourDialog(section:TourSection){
+  if(!guideActive||tourSection!==section)return;
+  setTourError('');setTourDialog(section);
+ }
  function openTab(tab:GameTab){
   if(computerSession||apartmentCleaning||onboarding&&(world?.paused||inCareTutorial||tab!==tourSection))return;
   setScreen(tab);
-  if(tourSection){setTourError('');setTourDialog(tab);}
+  showTourDialog(tab);
  }
  function openNotebook(){
   if(onboarding&&(world?.paused||tourSection!=='tasks'))return;
   setNotebook(true);
-  if(tourSection){setTourError('');setTourDialog('tasks');}
+  showTourDialog('tasks');
  }
  async function continueTour(){
   if(!openTourDialog||tourBusy)return;
@@ -373,7 +378,9 @@ function App({profile}: {profile?:TelegramProfile}){
    <HomeScreen onComputerReady={setArcadeSessionId} speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation} onCollectCoin={collectCoin}
     onSquashRoach={squashApartmentRoach} onCleanApartment={startApartmentCleaning} paused={Boolean(world?.paused)}
     ceilingLights={ceilingLights} onCeilingLightChange={(room,on)=>setCeilingLights(lights=>({...lights,[room]:on}))}
-    active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})} guideRoot={guideActive&&inCareTutorial?shell:undefined} adminControls={screen==='room'?adminControls:undefined}/>
+    active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})}
+    guideRoot={guideActive&&!openTourDialog&&(inCareTutorial||homeTour)?shell:undefined}
+    tourPreview={homeTour?{section:homeTour,onOpen:()=>showTourDialog(homeTour)}:undefined} adminControls={screen==='room'?adminControls:undefined}/>
   </>}
   {tab.id==='wardrobe'&&(screen==='wardrobe'||visited.has('wardrobe'))&&<Wardrobe closet={closet} balance={game.economy.balance} level={level} wetness={wetness} onSelect={selectClothing}/>}
   {tab.id==='shop'&&(screen==='shop'||visited.has('shop'))&&<Shop game={game} onAdoptDog={async dogName=>{
@@ -386,7 +393,7 @@ function App({profile}: {profile?:TelegramProfile}){
   {tab.id==='gifts'&&(screen==='gifts'||visited.has('gifts'))&&<GiftsScreen active={screen==='gifts'}/>}
  </Suspense></main>)}</div>
  <TadsBanner enabled={Boolean(profile)&&!onboarding}/>
- {guideActive&&tourSection&&!openTourDialog&&<TutorialSpotlight root={shell} step={sectionGuide(tourSection)}/>}
+ {guideActive&&tourSection&&!homeTour&&!openTourDialog&&<TutorialSpotlight root={shell} step={sectionGuide(tourSection)}/>}
  <div className={'toast '
 +(toast||error?'visible':'')} role="status">{error||toast}</div>
  {profile&&notifications?.configured&&!notifications.prompted&&!onboarding&&!world?.paused&&!help&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Разрешить уведомления"><NotificationSettings status={notifications} onChange={changeNotifications} offer/></section></div>}

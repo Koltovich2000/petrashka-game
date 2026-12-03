@@ -1,6 +1,11 @@
 import {useEffect,useRef,useState,type CSSProperties,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
+import {apartmentCleanMs,computerRunEnergy} from './activities';
+import {apartmentCleanPrice} from './apartment';
+import {formatDuration} from './duration';
 import {GameIcon} from './GameIcon';
+import {rubles} from './money';
+import {PastelIcon} from './PastelIcon';
 import type {TourSection} from './tutorial';
 import './tutorial.css';
 
@@ -13,6 +18,8 @@ type GuideStep={
 
 const sectionInfo={
  room:{title:'Главная',text:'Здесь ты заботишься о Петрашке. Переключай комнаты, чтобы накормить его, помыть, уложить спать или поиграть.'},
+ clean:{title:'Уборка',text:`Каждый день в 12:00 МСК квартира становится грязнее. С третьего дня грязь ускоряет потерю здоровья. Уборка всех комнат занимает ${formatDuration(apartmentCleanMs)} и стоит ${rubles(apartmentCleanPrice)}.`},
+ computer:{title:'Безумная дорога',text:`Уворачивайся от транспорта и пройди как можно больше полос. Прыгай стрелками или нажимай на левую и правую половины дороги. Попытка стоит ${computerRunEnergy} энергии. Для выхода нажми крестик.`},
  wardrobe:{title:'Гардероб',text:'Примеряй и меняй одежду Петрашки. Здесь же можно купить новые вещи за игровые рубли.'},
  range:{title:'Полигон',text:'Испытай оружие и ловушки на Петрашке. Эффекты полигона действуют только здесь.'},
  shop:{title:'Магазин',text:'Здесь можно обустраивать квартиру. Купи мебель или оборудование, а затем расставь их по комнатам. Здесь же можно приютить собаку и купить ей корм.'},
@@ -20,10 +27,13 @@ const sectionInfo={
  tasks:{title:'Ежедневные задания',text:'Каждые 24 часа, в 12:00 МСК, здесь появляются три задания. Выполни задание и забери награду в блокноте.'},
 } satisfies Record<TourSection,{title:string;text:string}>;
 
-export function sectionGuide(section:TourSection):GuideStep{
- return section==='tasks'
-  ?{target:'.player-tasks',text:'Открой блокнот с заданиями'}
-  :{target:`[data-guide-tab="${section}"]`,text:`Нажми «${sectionInfo[section].title}»`};
+export function sectionGuide(section:TourSection,choosingComputer=false):GuideStep{
+ if(section==='tasks')return {target:'.player-tasks',text:'Открой блокнот с заданиями'};
+ if(section==='clean')return {target:'[data-action="clean"]',text:'Нажми «Уборка»'};
+ if(section==='computer')return choosingComputer
+  ?{target:'[data-guide-computer]',text:'Выбери «Компьютер»'}
+  :{target:'[data-action="play"]',text:'Нажми «Поиграть»'};
+ return {target:`[data-guide-tab="${section}"]`,text:`Нажми «${sectionInfo[section].title}»`};
 }
 
 type Spot={focus:DOMRect;target:DOMRect;end:DOMRect|null;viewportWidth:number};
@@ -145,7 +155,7 @@ export function TourDialog({section,busy,error,onContinue}:{section:TourSection;
  return <dialog ref={dialog} className="event-dialog poll-dialog tour-dialog" aria-labelledby="tour-title" aria-describedby="tour-description"
   onCancel={event=>event.preventDefault()}>
   <div className="poll-card">
-   <h2 id="tour-title" className="poll-title"><GameIcon name={section}/>{title}</h2>
+   <h2 id="tour-title" className="poll-title">{section==='clean'?<PastelIcon name="clean"/>:<GameIcon name={section}/>} {title}</h2>
    <p id="tour-description">{text}</p>
    {error&&<p role="alert">{error}</p>}
    <button type="button" className="poll-ok" autoFocus disabled={busy} onClick={onContinue}>

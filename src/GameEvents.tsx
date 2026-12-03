@@ -1,7 +1,7 @@
 import {serverNow as clockNow} from './gameClock';
 import {useEffect,useRef,useState} from 'react';
 import {TUTORIAL} from './balance';
-import {dailyDay,dailyStart,newDaily,nextDailyReset,tasks,type DailyReward} from './dailyTasks';
+import {dailyDay,dailyStart,newDaily,nextDailyReset,taskCategories,tasks,type DailyReward,type TaskId} from './dailyTasks';
 import {remainingTime} from './duration';
 import {rubles} from './economy';
 import type {Game} from './game';
@@ -15,6 +15,8 @@ const moscowDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',tim
 const moscowTime=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
 const votePlural=new Intl.PluralRules('ru-RU');
 const voteWords:Record<string,string>={one:'голос',few:'голоса',many:'голосов',other:'голоса'};
+const taskTiers=['Лёгкое','Среднее','Сложное'] as const;
+const byTaskTier=(first:TaskId,second:TaskId)=>tasks[first].tier-tasks[second].tier;
 
 export function useWorldClock(serverNow?:number){
  const [now,setNow]=useState(serverNow??clockNow());
@@ -34,7 +36,7 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
  const day=dailyDay(now);
  const daily=game.daily?.day===day?game.daily:game.daily?null:newDaily(day,game,now);
  const pending=game.dailyRewards??[];
- const earlier=pending.filter(reward=>reward.day!==day);
+ const earlier=pending.filter(reward=>reward.day!==day).sort((a,b)=>b.day-a.day||byTaskTier(a.id,b.id));
  const [claiming,setClaiming]=useState(false);
  const [feedback,setFeedback]=useState('');
  useEffect(()=>{dialog.current?.showModal();},[]);
@@ -52,12 +54,12 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
   <p className="task-reset">Задания обновляются каждый день в 12:00 МСК. До обновления {remainingTime(nextDailyReset(now),now)}.</p>
   {game.tutorial<TUTORIAL.done&&<p>Задания начнут засчитываться после обучения.</p>}
   {feedback&&<p role="status">{feedback}</p>}
-  {daily?<ol>{daily.ids.map(id=>{
+  {daily?<ol>{[...daily.ids].sort(byTaskTier).map(id=>{
    const task=tasks[id];
    const count=daily.counts[id]??0;
    const available=pending.some(reward=>reward.day===day&&reward.id===id);
    return <li key={id}>
-    <span className="task-tier">{['Лёгкое','Среднее','Сложное'][task.tier]}</span>
+    <span className="task-tier">{taskTiers[task.tier]} · {taskCategories[task.category]}</span>
     <strong>{task.title}</strong>
     <progress aria-label={task.title} value={count} max={task.target}/>
     <div><span>{count>=task.target?(available?'✓ Выполнено':'✓ Награда получена'):`${count} / ${task.target}`}</span><b>+{rubles(task.reward)}</b></div>
@@ -67,6 +69,7 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
   {earlier.length>0&&<section aria-label="Награды за прошлые задания">
    <h3>Награды за прошлые задания</h3>
    <ul className="past-task-rewards">{earlier.map(reward=><li key={`${reward.day}:${reward.id}`}>
+    <span className="task-tier">{taskTiers[tasks[reward.id].tier]} · {taskCategories[tasks[reward.id].category]}</span>
     <strong>{tasks[reward.id].title}</strong>
     <div><span>{moscowDate.format(dailyStart(reward.day))} · {moscowTime.format(dailyStart(reward.day))}</span><b>+{rubles(tasks[reward.id].reward)}</b></div>
     <button type="button" disabled={claiming} onClick={()=>void claim(reward)}>Забрать деньги</button>

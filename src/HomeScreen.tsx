@@ -11,7 +11,7 @@ import ballArt from './assets/choices/ball.png';
 import computerArt from './assets/choices/computer.png';
 import {dogHungerLimit,dogSatiety,dogShelterAfter} from './dogSchedule';
 import {formatDuration,remainingTime} from './duration';
-import {TutorialSpotlight} from './TutorialGuide';
+import {sectionGuide,TutorialSpotlight} from './TutorialGuide';
 import {PixelIcon} from './PixelIcon';
 import type {Outfit} from './wardrobe';
 import {apartmentCleanPrice,apartmentDirt,apartmentHealthLoss,apartmentNeedsCleaning} from './apartment';
@@ -75,9 +75,10 @@ interface Props {
  ceilingLights:Partial<Record<Location,boolean>>;onCeilingLightChange:(location:Location,on:boolean)=>void;
  motionBusy:boolean; interact:(action:Action,food?:FoodId)=>void; setMotionBusy:(busy:boolean)=>void; onWake:()=>void;
  guideRoot?:RefObject<HTMLDivElement|null>;
+ tourPreview?:{section:'clean'|'computer';onOpen:()=>void};
 }
 
-export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLightChange,active,paused,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onCollectCoin,onSquashRoach,onCleanApartment,onTasks,speaker,onComputerReady,guideRoot,adminControls}:Props){
+export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLightChange,active,paused,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onCollectCoin,onSquashRoach,onCleanApartment,onTasks,speaker,onComputerReady,guideRoot,tourPreview,adminControls}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
  const [cleanOffer,setCleanOffer]=useState(false);
  const [openStat,setOpenStat]=useState<Stat|'dog'|null>(null);
@@ -122,7 +123,11 @@ export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLig
  const dogFood=game.dogFood??0;
  const dogCare=game.dog?game.dogCare:null;
  const dogFoodLevel=dogCare?dogSatiety(dogCare,game.updated):null;
- useEffect(()=>{if(!active||sleeping||state==='faint'||game.roomAction)setMode(null)},[active,sleeping,state,game.roomAction]);
+ const computerLesson=tourPreview?.section==='computer';
+ const cleaningLesson=tourPreview?.section==='clean';
+ useEffect(()=>{
+  if(!active||state==='faint'||(!computerLesson&&(sleeping||game.roomAction)))setMode(null);
+ },[active,sleeping,state,game.roomAction,computerLesson]);
  useEffect(()=>{setOpenStat(null);},[active,location]);
  useEffect(()=>{
   if(!openStat)return;
@@ -165,11 +170,17 @@ export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLig
   setMode(null);
  }
  const playReason=playOptions.map(({id})=>activityReason(game,id));
- const playTray=mode==='play'&&!game.roomAction&&<div className="scene-food scene-play" role="group" aria-label="Выбор игры">
+ const playTray=mode==='play'&&(computerLesson||!game.roomAction)&&<div className="scene-food scene-play" role="group" aria-label="Выбор игры">
   <div className="scene-food-grid">
    {playOptions.map(({id,name,art},index)=>{
-    const reason=playReason[index];
-    return <button key={id} type="button" disabled={motionBusy||Boolean(reason)} title={reason||name} onClick={()=>{onActivity(id);setMode(null);}}>
+    const reason=computerLesson?'':playReason[index];
+    return <button key={id} type="button" data-guide-computer={id==='computer'||undefined}
+     disabled={computerLesson?paused||id!=='computer':motionBusy||Boolean(reason)} title={reason||name}
+     onClick={()=>{
+      setMode(null);
+      if(computerLesson)tourPreview.onOpen();
+      else onActivity(id);
+     }}>
      <span className="food-picture" aria-hidden="true"><img src={art} alt="" draggable={false}/></span><strong>{name}</strong>
      {reason&&<span className="play-reason">{reason}</span>}
     </button>;
@@ -221,9 +232,10 @@ export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLig
   <section className="quick-care" aria-label="Действия">
    <div className="quick-actions">
     {actions.map(([key,label])=>{
-     const reason=key==='play'?(playReason[0]===playReason[1]?playReason[0]:''):blocked(game,key);
+     const previewPlay=key==='play'&&computerLesson;
+     const reason=key==='play'?(!previewPlay&&playReason[0]===playReason[1]?playReason[0]:''):blocked(game,key);
      return <button key={key} data-action={key} data-guide-feed={key==='feed'||undefined}
-      aria-pressed={mode===key} disabled={motionBusy||Boolean(reason)}
+      aria-pressed={mode===key} disabled={previewPlay?paused:motionBusy||Boolean(reason)}
       title={reason||label} onClick={()=>setMode(mode===key?null:key)}>
       <PastelIcon name={key}/><strong>{label}</strong>{reason&&<small>{reason}</small>}
      </button>;
@@ -233,8 +245,12 @@ export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLig
       title={sweeping?'Петрашка убирает квартиру':game.roomAction?'Прервать занятие и лечь спать':'Уложить Петрашку спать'} onClick={()=>execute('sleep')}>
       <PastelIcon name="sleep"/><strong>Спать</strong>{game.roomAction&&!sweeping&&<small>Прервёт занятие</small>}
      </button>}
-    {game.tutorial===TUTORIAL.done&&<button type="button" data-action="clean" disabled={cleaningBusy||paused}
-     aria-label={sweeping?'Уборка в процессе':'Уборка'} onClick={()=>{setMode(null);setCleanOffer(true);}}>
+    {game.tutorial===TUTORIAL.done&&<button type="button" data-action="clean" disabled={paused||(!cleaningLesson&&cleaningBusy)}
+     aria-label={sweeping?'Уборка в процессе':'Уборка'} onClick={()=>{
+      setMode(null);
+      if(cleaningLesson)tourPreview.onOpen();
+      else setCleanOffer(true);
+     }}>
      <PastelIcon name="clean"/><strong>{sweeping?'Убирается':'Уборка'}</strong>
     </button>}
    </div>
@@ -242,7 +258,8 @@ export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLig
   </section>
   {active&&cleanOffer&&<ApartmentCleaningOffer level={dirtLevel} healthLoss={dirtHealthLoss} reason={cleaningReason}
    onClose={()=>setCleanOffer(false)} onStart={()=>onCleanApartment(dirtDay)}/>}
-  {guideRoot&&active&&game.tutorial<TUTORIAL.done&&<TutorialSpotlight
-   root={guideRoot} step={careGuide(game,location,mode==='feed'&&!blocked(game,'feed'))}/>}
+  {guideRoot&&active&&<TutorialSpotlight root={guideRoot} step={tourPreview
+   ?sectionGuide(tourPreview.section,mode==='play')
+   :careGuide(game,location,mode==='feed'&&!blocked(game,'feed'))}/>}
  </div>;
 }

@@ -1,6 +1,6 @@
 import {apartmentCleanMs,locationIds,type ApartmentCleaning,type Location} from './activities';
 import {TUTORIAL} from './balance';
-import {dailyDay} from './dailyTasks';
+import {dailyDay} from './dailyClock';
 import type {Game} from './game';
 import {storedMoney} from './money';
 
@@ -62,6 +62,18 @@ export function trackApartment(game:Game,wallTime:number):Game{
 
 export function apartmentDirt(apartment:Apartment|undefined,day:number){
  return apartment?Math.max(0,Math.min(7,day-apartment.cleanDay)):0;
+}
+
+export function apartmentRoachesLeft(apartment:Apartment|undefined,day:number){
+ const perRoom=apartmentRoaches[apartmentDirt(apartment,day)];
+ const roaches=apartment?.roaches;
+ if(roaches?.day!==day)return perRoom*locationIds.length;
+ let count=0;
+ for(const room of locationIds){
+  const mask=roaches.masks[room]??0;
+  for(let index=0;index<perRoom;index++)if(!(mask&(1<<index)))count++;
+ }
+ return count;
 }
 
 export function squashApartmentRoach(game:Game,location:Location,day:number,index:number):Game{

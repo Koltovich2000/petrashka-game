@@ -109,6 +109,7 @@ test('обучение из четырёх шагов даёт 2 уровень 
 test('знакомство с разделами идёт по порядку, сохраняется между входами и завершено один раз',()=>{
  const ts=135_000;
  let game=act({...beginTutorial(ts),tutorial:TUTORIAL.sleep},'sleep',ts);
+ const startingEnergy=game.energy;
  const ack=(section:TourSection)=>{game=runGameCommand(game,{kind:'tourNext',section},ts,'room');};
  ack('shop');
  assert.equal(game.tourSection,'room');
@@ -125,6 +126,19 @@ test('знакомство с разделами идёт по порядку, �
  const returning=runGameCommand(fresh(ts),{kind:'tourNext',section:'room'},ts,'room');
  assert.equal(returning.tourSection,undefined);
  assert.equal(game.economy.balance,0);
+ assert.equal(game.energy,startingEnergy);
+ assert.equal(game.sleepUntil,-1);
+ assert.equal(game.roomAction,null);
+});
+test('после главной обучение показывает уборку и компьютер, а начатый старый маршрут продолжается',()=>{
+ const ts=135_000;
+ let game={...fresh(ts),tourSection:'room' as TourSection};
+ for(const [section,next] of [['room','clean'],['clean','computer'],['computer','wardrobe']] as const){
+  game=runGameCommand(game,{kind:'tourNext',section},ts,'room');
+  assert.equal(parseSave(JSON.stringify(game),ts).tourSection,next);
+ }
+ const previouslySaved=parseSave(JSON.stringify({...fresh(ts),tourSection:'gifts'}),ts);
+ assert.equal(runGameCommand(previouslySaved,{kind:'tourNext',section:'gifts'},ts,'room').tourSection,'tasks');
 });
 test('кривая опыта и лимит 20 уровней',()=>{
  assert.equal(levelRequirement(2),128);assert.equal(levelRequirement(5),248);
@@ -745,8 +759,171 @@ test('смена заданий сохраняет старые награды �
  assert.ok(eligible.includes('noodlesTwice')&&eligible.includes('dumbbellSessions'));
 });
 
-import {dailyDay,dailyStart,nextDailyReset,newDaily,type TaskId} from './dailyTasks';
+test('новая ротация выдаёт три уровня, учитывает доступность и даёт шанс всем новым заданиям',()=>{
+ const origin=Date.UTC(2026,11,3,9),firstDay=dailyDay(origin);
+ const seen=new Set<TaskId>();
+ let previous:Game['daily'];
+ for(let offset=0;offset<126;offset++){
+  const day=firstDay+offset,at=dailyStart(day);
+  const full:Game={...adoptDog(fresh(at),'Шарик'),born:origin,daily:previous,apartment:{cleanDay:day-7},
+   dogFood:2,economy:{balance:200,xp:500},furniture:{yoga:{x:.22,y:.81},tray:{x:.16,y:.72},dumbbells:{x:.78,y:.81}}};
+  const picked=newDaily(day,full,at);
+  assert.deepEqual(picked.ids.map(id=>tasks[id].tier),[0,1,2]);
+  assert.ok(picked.ids.every(id=>!previous?.ids.includes(id)));
+  for(const category of ['road','coins']){
+   assert.ok(picked.ids.filter(id=>tasks[id].category===category).length<=1);
+  }
+  for(const id of picked.ids)seen.add(id);
+  previous=picked;
+  const withoutEquipment=newDaily(day,fresh(at),at).ids;
+  assert.ok(withoutEquipment.every(id=>!['dogMeal','dogTray','cleanApartmentOnce','squashRoachesThree','yogaSession'].includes(id)));
+  const afterRoaches={...full,apartment:{...full.apartment!,roaches:{day,masks:{room:255,bathroom:255,hallway:255,hall:255}}}};
+  assert.ok(!newDaily(day,afterRoaches,at).ids.includes('squashRoachesThree'));
+  const lastMoment=dailyStart(day+1)-1;
+  const tooLate={...full,updated:lastMoment,floorCoinClaim:Math.floor(lastMoment/(5*3_600_000))};
+  assert.ok(newDaily(day,tooLate,lastMoment).ids.every(id=>!['floorCoinOnce','floorCoinsTwice','cleanApartmentOnce','yogaSession'].includes(id)));
+ }
+ for(const id of ['dogMeal','dogTray','cleanApartmentOnce','squashRoachesThree','yogaSession',
+  'floorCoinOnce','floorCoinsTwice','rangePaintHair','roadLanes20','roadLanes45'] as const)assert.ok(seen.has(id),id);
+ const current=withDaily({...fresh(origin),mood:79},['petTen','differentActions','computerFive']);
+ assert.deepEqual(runGameCommand(current,{kind:'sync'},origin,'room').daily,current.daily);
+});
+
+test('ежедневный набор учитывает доступные занятия и личную ротацию игрока',()=>{
+ const now=Date.UTC(2026,11,3,9),day=dailyDay(now);
+ const player={...fresh(now),born:now-1000};
+ const another={...player,born:player.born-1};
+ assert.notDeepEqual(newDaily(day,player,now).ids,newDaily(day,another,now).ids);
+ assert.deepEqual(newDaily(day,player,now),newDaily(day,player,now));
+ const equipped={...player,furniture:{yoga:{x:.22,y:.81}}};
+ const yogaDay=Array.from({length:18},(_,i)=>day+i).find(nextDay=>{
+  const time=dailyStart(nextDay);
+  return newDaily(nextDay,{...equipped,updated:time},time).ids.includes('yogaSession');
+ });
+ assert.ok(yogaDay!==undefined);
+ assert.ok(!newDaily(yogaDay,player,dailyStart(yogaDay)).ids.includes('yogaSession'));
+});
+
+test('йога без коврика заменяется сегодня в своём уровне, а прогресс и заработанные награды сохраняются',()=>{
+ const at=Date.UTC(2026,11,3,9),day=dailyDay(at);
+ const base=withDaily(fresh(at),['petTen','yogaSession','dumbbellSessions']);
+ const pending=[{day,id:'dumbbellSessions'},{day:day-1,id:'shower'}] satisfies Game['dailyRewards'];
+ const saved={...base,daily:{...base.daily,counts:{petTen:4,dumbbellSessions:3}},dailyRewards:pending};
+ const equipped={...saved,furniture:{yoga:{x:.22,y:.81}}};
+ assert.deepEqual(runGameCommand(equipped,{kind:'sync'},at,'room').daily,saved.daily);
+ const repaired=runGameCommand(parseSave(JSON.stringify(saved),at,true),{kind:'sync'},at,'room');
+ const ids=repaired.daily!.ids;
+ assert.deepEqual(ids.map(id=>tasks[id].tier),[0,1,2]);
+ assert.equal(ids[0],'petTen');
+ assert.notEqual(ids[1],'yogaSession');
+ assert.equal(ids[2],'dumbbellSessions');
+ assert.deepEqual(repaired.daily?.counts,saved.daily.counts);
+ assert.deepEqual(repaired.dailyRewards,pending);
+ const reequip={...repaired,furniture:equipped.furniture};
+ assert.deepEqual(runGameCommand(reequip,{kind:'sync'},at+1000,'room').daily,repaired.daily);
+});
+
+test('выписка с продажей коврика и передача собаки сразу заменяют недоступные задания',()=>{
+ const at=Date.UTC(2026,11,3,9);
+ const base=withDaily({...fresh(at),furniture:{yoga:{x:.22,y:.81}}},['petTen','yogaSession','balancedStats']);
+ const hospitalized=runGameCommand({...base,health:0},{kind:'sync'},at,'room');
+ const {startedAt,cost}=hospitalized.hospital!;
+ const discharged=runGameCommand(hospitalized,{kind:'discharge',startedAt,cost,balance:0},at,'room');
+ assert.equal(discharged.furniture.yoga,undefined);
+ assert.ok(!discharged.daily?.ids.includes('yogaSession'));
+ const dog=withDaily({...adoptDog(fresh(at),'Шарик'),dogFood:1},['dogMeal','differentActions','computerFive']);
+ const sheltered=runGameCommand(dog,{kind:'surrenderDog'},at,'room');
+ assert.equal(sheltered.dog,false);
+ assert.ok(!sheltered.daily?.ids.includes('dogMeal'));
+ assert.deepEqual(sheltered.daily?.ids.map(id=>tasks[id].tier),[0,1,2]);
+});
+
+test('задачи Безумной дороги считают лучший результат одного настоящего заезда',()=>{
+ const at=Date.UTC(2026,11,3,9),day=dailyDay(at);
+ let game=withDaily(fresh(at),['roadLanes20','roadLanes45']);
+ game=runGameCommand(game,{kind:'activity',activity:'computer'},at,'room');
+ const id=game.roomAction!.id;
+ function run(attempt:number,distance:number,elapsed=10_000){
+  const start=at+attempt*15_000+.5;
+  game=runGameCommand(game,{kind:'computerStart',id,attempt},start,'room');
+  game=runGameCommand(game,{kind:'computerFinish',id,attempt,distance},start+elapsed,'room');
+ }
+ run(1,12);
+ run(2,11);
+ run(3,999,1);
+ assert.deepEqual(game.daily?.counts,{roadLanes20:12,roadLanes45:12});
+ assert.equal(game.dailyRewards,undefined);
+ run(4,45);
+ assert.deepEqual(game.daily?.counts,{roadLanes20:20,roadLanes45:45});
+ const earned=[{day,id:'roadLanes20'},{day,id:'roadLanes45'}];
+ assert.deepEqual(game.dailyRewards,earned);
+ const repeated=runGameCommand(game,{kind:'computerFinish',id,attempt:4,distance:45},at+72_000,'room');
+ assert.deepEqual(repeated.dailyRewards,earned);
+});
+
+test('раздавленные тараканы и завершённая офлайн уборка засчитываются один раз',()=>{
+ const noon=Date.UTC(2026,11,3,9),at=noon-61_000,day=dailyDay(at);
+ const base=withDaily({...fresh(at),apartment:{cleanDay:day-7},economy:{balance:apartmentCleanPrice,xp:0}},
+  ['cleanApartmentOnce','squashRoachesThree']);
+ let game=base;
+ const squash=(index:number,now:number,location:'room'|'hall'='room')=>{
+  game=runGameCommand(game,{kind:'squashApartmentRoach',day,index},now,location);
+ };
+ squash(0,at);squash(0,at);squash(0,at,'hall');
+ assert.deepEqual(game.daily?.counts,{squashRoachesThree:2});
+ squash(1,at);
+ game=runGameCommand(game,{kind:'cleanApartment',day},at,'room');
+ assert.equal(game.daily?.counts.cleanApartmentOnce,undefined);
+ assert.deepEqual(game.dailyRewards,[{day,id:'squashRoachesThree'}]);
+ const reloaded=parseSave(JSON.stringify(game),noon+1000,true);
+ const done=runGameCommand(reloaded,{kind:'sync'},noon+1000,'room');
+ const expected=[{day,id:'squashRoachesThree'},{day,id:'cleanApartmentOnce'}];
+ assert.deepEqual(done.dailyRewards,expected);
+ assert.deepEqual(runGameCommand(done,{kind:'sync'},noon+2000,'room').dailyRewards,expected);
+});
+
+test('монетки дают прогресс только при успешном подборе в разные появления',()=>{
+ const interval=5*3_600_000,noon=Date.UTC(2026,11,3,9),at=Math.ceil(noon/interval)*interval;
+ let game=withDaily(fresh(at),['floorCoinOnce','floorCoinsTwice']);
+ const coin=availableFloorCoin(game,at)!;
+ const claim={kind:'collectFloorCoin',id:coin.id} as const;
+ const wrongRoom=coin.location==='room'?'hall':'room';
+ game=runGameCommand(game,claim,at,wrongRoom);
+ assert.deepEqual(game.daily?.counts,{});
+ game=runGameCommand(game,claim,at,coin.location);
+ game=runGameCommand(game,claim,at,coin.location);
+ assert.deepEqual(game.daily?.counts,{floorCoinOnce:1,floorCoinsTwice:1});
+ const later=availableFloorCoin(game,at+interval)!;
+ game=runGameCommand(game,{kind:'collectFloorCoin',id:later.id},at+interval,later.location);
+ assert.deepEqual(game.daily?.counts,{floorCoinOnce:1,floorCoinsTwice:2});
+ assert.equal(game.economy.balance,2*floorCoinReward);
+ assert.equal(game.dailyRewards?.length,2);
+});
+
+test('занятия с собакой, йога и попадание водой засчитываются через обычные действия игры',()=>{
+ const at=Date.UTC(2026,11,3,9);
+ let game=withDaily({...adoptDog(fresh(at-2*3_600_000),'Шарик'),updated:at,dogFood:2,
+  furniture:{tray:{x:.16,y:.72},yoga:{x:.22,y:.81}}},['dogMeal','dogTray','yogaSession','rangePaintHair']);
+ game=runGameCommand(game,{kind:'feedDog'},at,'room');
+ game=runGameCommand(game,{kind:'feedDog'},at+1,'room');
+ assert.equal(game.dogFood,1);
+ assert.deepEqual(game.daily?.counts,{dogMeal:1});
+ game=runGameCommand(game,{kind:'rangeHairPaint',cells:[-1]},at+1,'room');
+ assert.equal(game.daily?.counts.rangePaintHair,undefined);
+ game=runGameCommand(game,{kind:'rangeHairPaint',cells:[0,1]},at+1,'room');
+ game=runGameCommand(game,{kind:'activity',activity:'tray'},at+2,'bathroom');
+ assert.equal(game.daily?.counts.dogTray,undefined);
+ const trayEnd=game.roomAction!.ends!;
+ game=runGameCommand(game,{kind:'activity',activity:'yoga'},trayEnd,'hall');
+ assert.equal(game.daily?.counts.dogTray,1);
+ assert.equal(game.daily?.counts.yogaSession,undefined);
+ game=runGameCommand(game,{kind:'sync'},game.roomAction!.ends!,'hall');
+ assert.deepEqual(game.daily?.counts,{dogMeal:1,rangePaintHair:1,dogTray:1,yogaSession:1});
+});
+
+import {dailyDay,dailyStart,nextDailyReset,newDaily,tasks,type TaskId} from './dailyTasks';
 import {allSweepZones,apartmentCleanPrice,apartmentDirt,apartmentRoaches,apartmentSweepAt,clearedBySweep} from './apartment';
+import {availableFloorCoin,floorCoinReward} from './floorCoin';
 import {placeFloorClutter,type FloorClutterGeometry} from './floorClutterLayout';
 import {gameTime} from './world';
 import {tourSections,type TourSection} from './tutorial';

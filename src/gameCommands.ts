@@ -1,5 +1,5 @@
 import {addHairPaint} from './waterPaint';
-import {activityReason,buyFurniture,computerAttempt,furnitureCatalog,activities,isLocation,parseFurniture,returnBall,scrubBath,startActivity,type ActivityKind,type FurnitureId,type Location} from './activities';
+import {activityReason,buyFurniture,computerAttempt,furnitureCatalog,activities,isLocation,parseFurniture,returnBall,scrubBath,startActivity,validatedRoadDistance,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {FOOD,TUTORIAL,type FoodId} from './balance';
 import {applyClothing} from './economy';
 import {act,adoptDog,surrenderDog,reclaimDog,buyDogFood,feedDog,advance,beginTutorial,LAST_INTRO_SCENE,setAdminStat,cancelActivity,changeStat,feed,recordFloorMess,wake,type Action,type Game} from './game';
@@ -8,7 +8,7 @@ import {categoryKeys,type Category} from './wardrobe';
 import {defaultCharacterName,parseCharacterName} from './characterName';
 import {
  claimDailyReward,dailyDay,dailyStart,dailyEnd,updateDaily,recordDailyAction,recordDailyActivity,recordDailyBallReturn,
- recordDailyFinish,recordDailyMeal,recordDailyPet,recordDailyStats,recordDailyWake,type TaskId,
+ recordDailyEvent,recordDailyFinish,recordDailyMeal,recordDailyPet,recordDailyStats,recordDailyWake,replaceUnavailableDailyTasks,type TaskId,
 } from './dailyTasks';
 import {gameTime,realGameTime,type PausePeriod} from './world';
 import {statKeys,type AdminValues} from './adminTypes';
@@ -73,7 +73,7 @@ export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[]
  if(game.daily?.day!==day&&game.updated<=gameStart&&updated.daily?.ids.includes('balancedStats')){
   updated=recordDailyStats(updated,startsAt,advance(game,gameStart,true,pauses));
  }
- return recordDailyStats(recordCompletion(updated),wallTime);
+ return replaceUnavailableDailyTasks(recordDailyStats(recordCompletion(updated),wallTime),wallTime);
 }
 
 export function runGameCommand(game:Game,command:GameCommand,now:number,location:Location,admin=false,wallTime=now,pauses:readonly PausePeriod[]=[]):Game{
@@ -82,21 +82,27 @@ export function runGameCommand(game:Game,command:GameCommand,now:number,location
  if(command.kind==='cleanApartment'||command.kind==='squashApartmentRoach'){
   const day=dailyDay(wallTime);
   if(command.day!==day||!isLocation(location)||!current.introCompleted||current.health===0||current.hospital||current.tutorial<TUTORIAL.done)return current;
-  if(command.kind==='cleanApartment')return startApartmentCleaning(current,location,day);
-  return current.roomAction?.kind==='apartmentClean'?current:squashApartmentRoach(current,location,day,command.index);
+  if(command.kind==='cleanApartment'){
+   const next=startApartmentCleaning(current,location,day);
+   return next===current?current:recordDailyActivity(next,'apartmentClean',wallTime);
+  }
+  if(current.roomAction?.kind==='apartmentClean')return current;
+  const next=squashApartmentRoach(current,location,day,command.index);
+  return next===current?current:recordDailyEvent(next,'squashRoach',wallTime);
  }
  if(command.kind==='collectFloorCoin'){
   const coin=availableFloorCoin(current,wallTime);
   const balance=current.economy.balance+floorCoinReward;
   if(!coin||coin.id!==command.id||coin.location!==location||!Number.isSafeInteger(balance))return current;
-  return {...current,floorCoinClaim:coin.id,economy:{...current.economy,balance}};
+  return recordDailyEvent({...current,floorCoinClaim:coin.id,economy:{...current.economy,balance}},'floorCoin',wallTime);
  }
  if(command.kind==='rangeHairPaint'){
   if(!current.introCompleted||current.hospital)return current;
   const hairPaint=addHairPaint(current.hairPaint,command.cells,wallTime);
-  return hairPaint===current.hairPaint?current:{...current,hairPaint};
+  return hairPaint===current.hairPaint?current:recordDailyEvent({...current,hairPaint},'rangeWater',wallTime);
  }
  const next=recordDailyStats(recordFloorMess(applyCommand(current,command,location,admin),location),wallTime);
+ if(command.kind==='discharge'||command.kind==='surrenderDog')return replaceUnavailableDailyTasks(next,wallTime);
  if(current.tutorial<TUTORIAL.done||current.hospital)return next;
  if(command.kind==='care'&&next.cares>current.cares){
   if(command.action==='feed')return recordDailyMeal(next,command.food==='noodles',wallTime);
@@ -104,13 +110,18 @@ export function runGameCommand(game:Game,command:GameCommand,now:number,location
   if(command.action==='sleep')return recordDailyAction(next,'sleep',wallTime);
  }
  if(command.kind==='wake'&&current.sleepUntil!==null&&next.sleepUntil===null)return recordDailyWake(next,wallTime);
+ if(command.kind==='feedDog'&&current.dogCare?.lastFedAt!==next.dogCare?.lastFedAt)return recordDailyEvent(next,'dogMeal',wallTime);
  if(command.kind==='activity'&&next.roomAction&&next.roomAction.id!==current.roomAction?.id){
   return recordDailyActivity(next,next.roomAction.kind,wallTime);
  }
  if(command.kind==='ball'&&current.roomAction?.kind==='ball'&&next.roomAction?.kind==='ball'&&next.roomAction.returns>current.roomAction.returns){
   return recordDailyBallReturn(next,wallTime);
  }
- if(command.kind==='computerFinish'&&next.cares>current.cares)return recordDailyFinish(next,'computer',wallTime);
+ if(command.kind==='computerFinish'&&next.cares>current.cares){
+  const run=current.roomAction;
+  const started=run?.kind==='computer'&&run.ends===null?run.runStartedAt:undefined;
+  return recordDailyFinish(next,'computer',wallTime,validatedRoadDistance(command.distance,started,next.updated));
+ }
  return next;
 }
 

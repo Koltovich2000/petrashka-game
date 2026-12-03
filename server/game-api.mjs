@@ -2,7 +2,7 @@ import {renameAdsStatus,startRenameAd,cancelRenameAd,recordRenameAd} from './ren
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {advance,applyStatLimits,beginIntro,parseSave,setAdminStat,statLimit} from '../src/game.ts';
-import {isLocation} from '../src/activities.ts';
+import {isLocation,validatedRoadDistance} from '../src/activities.ts';
 import {runGameCommand,settleGame} from '../src/gameCommands.ts';
 import {gameSessionId} from './game-session.mjs';
 import {openGameStore} from './game-store.mjs';
@@ -15,7 +15,6 @@ import {hospitalQuote} from '../src/hospital.ts';
 import {hospitalCheckoutActive,hospitalPayments} from './hospital-payments.mjs';
 import {hospitalAdsConfig,hospitalAdsStatus,startHospitalAd,cancelHospitalAd,matchesRewardSecret,recordHospitalAd} from './hospital-ads.mjs';
 import {createNotifications} from './notifications.mjs';
-import {roadHopTime} from '../src/crazyRoad.ts';
 
 function history(before,after,at,method='rubles'){
  const h=after.hospital,prev=before.hospital;
@@ -285,11 +284,9 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      }
      needsCharacterName=state.introCompleted&&!registeredName&&!nameKey;
      const events=[...history(previous,settled,at),...history(settled,state,at)];
-     const attempt=settled.roomAction;
-     const distance=command.distance;
-     const roadRecord=command.kind==='computerFinish'&&registeredName&&state.cares>settled.cares
-      &&Number.isSafeInteger(attempt?.runStartedAt)&&Number.isSafeInteger(distance)&&distance>=0
-      &&distance*roadHopTime*1000<=state.updated-attempt.runStartedAt?{distance,at}:undefined;
+     const distance=command.kind==='computerFinish'&&registeredName&&state.cares>settled.cares
+      ?validatedRoadDistance(command.distance,settled.roomAction?.runStartedAt,state.updated):undefined;
+     const roadRecord=distance===undefined?undefined:{distance,at};
      return {state,events,nameKey,roadRecord,details:action?{kind:'edit',changes:changes(fieldsOf(settled),fieldsOf(state))}:undefined};
     },{activeAt:at,action});
     if(!loggedFirstSave){

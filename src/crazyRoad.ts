@@ -1,6 +1,8 @@
+import {roadHopTime} from './activities';
+export {roadHopTime} from './activities';
+
 export const laneWidth=46,roadWidth=laneWidth*6,roadHeight=236;
 export const crossingY=roadHeight/2;
-export const roadHopTime=.115;
 export const roadSplatWidth=66;
 const sectionSize=5,playerRadius=7;
 type Direction=1|-1;

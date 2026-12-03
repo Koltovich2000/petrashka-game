@@ -46,7 +46,14 @@ export type ApartmentCleaning=Extract<RoomAction,{kind:'apartmentClean'}>;
 export const BATH_READY_AT=680, BATH_STROKE_GAIN=1, BALL_RETURN_GAIN=1;
 export const computerXP=16;
 export const computerRunEnergy=5;
+export const roadHopTime=.115;
 const legacyComputerDuration=10*60_000;
+
+export function validatedRoadDistance(distance:unknown,startedAt:number|undefined,finishedAt:number){
+ if(typeof distance!=='number'||!Number.isSafeInteger(distance)||distance<0||
+  startedAt===undefined||!Number.isFinite(startedAt)||distance*roadHopTime*1000>finishedAt-startedAt)return;
+ return distance;
+}
 
 export function activityLocation(action:RoomAction):Location{
  return (action.kind==='clean'||action.kind==='apartmentClean')&&action.cleanupLocation?action.cleanupLocation:activities[action.kind].location;
