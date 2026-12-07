@@ -1,3 +1,4 @@
+import {useId} from 'react';
 import type {FurnitureId} from './activities';
 import bathSconces from './assets/furniture/bathSconces.webp';
 import bathShelf from './assets/furniture/bathShelf.webp';
@@ -19,11 +20,10 @@ import roomRug from './assets/furniture/roomRug.webp';
 import tray from './assets/furniture/tray.webp';
 import yoga from './assets/furniture/yoga.webp';
 
-const sprites:Record<FurnitureId,string>={
+const sprites:Record<Exclude<FurnitureId,'dumbbells'>,string>={
  bathSconces,
  bathShelf,
  bathVanity,
- dumbbells,
  entryKitchen,
  entryPlant,
  entryPrint,
@@ -41,9 +41,28 @@ const sprites:Record<FurnitureId,string>={
  yoga,
 };
 
+const dumbbellsBounds='0 0 480 265';
+const dumbbellsContour=`M8 104Q10 89 18 82Q19 63 34 53Q51 46 69 44Q94 41 110 74
+ L183 55Q182 31 194 18Q210 7 228 6Q249 4 261 24Q277 48 283 77Q289 95 277 106L258 119
+ Q274 125 283 147L364 127Q362 106 375 95Q390 85 406 86Q427 83 441 98
+ Q464 123 469 171L468 192Q466 211 451 217Q433 226 416 224Q390 225 377 186
+ L295 206Q292 235 278 247Q260 258 239 260Q217 258 205 246Q186 225 183 197
+ Q176 162 188 151L202 136Q200 121 191 109L117 129Q116 154 108 166Q96 178 75 179
+ Q49 183 36 173Q17 165 12 145Q6 125 8 104Z`;
+
 export function FurnitureArt({kind,fit=false}:{kind:FurnitureId;fit?:boolean}){
+ if(kind==='dumbbells')return <DumbbellsFurnitureArt fit={fit}/>;
  return <img className="furniture-art" data-art-fit={fit||undefined} src={sprites[kind]}
   alt="" aria-hidden="true" draggable={false}/>;
+}
+
+function DumbbellsFurnitureArt({fit}:{fit:boolean}){
+ const contour=useId();
+ return <svg className="furniture-art" data-art-fit={fit||undefined} viewBox={dumbbellsBounds}
+  preserveAspectRatio={fit?'xMidYMid meet':'none'} aria-hidden="true">
+  <defs><clipPath id={contour}><path d={dumbbellsContour}/></clipPath></defs>
+  <image href={dumbbells} width="480" height="265" clipPath={`url(#${contour})`}/>
+ </svg>;
 }
 
 // Keep only the simple vector contours that are drawn when an item is targeted.
@@ -61,11 +80,8 @@ const outlines={
   outline:'M132 1017Q139 982 165 978H388Q410 980 416 1014V1034Q410 1069 388 1072L155 1068Q136 1064 131 1044Z',
  },
  dumbbells:{
-  viewBox:'854 947 248 137',
-  outline:`M857 1000L863 988L870 974L896 968L911 980L946 971L952 954L971 948L985 952L995 965L1003 994
-   L991 1007L984 1009L997 1018L1038 1009L1044 997L1063 991L1081 995L1091 1010L1098 1035L1096 1053
-   L1081 1062L1059 1066L1048 1055L1008 1065L1003 1077L978 1083L961 1076L953 1064L947 1041L951 1026
-   L962 1021L954 1012L917 1021L911 1035L893 1041L877 1038L865 1027Z`,
+  viewBox:dumbbellsBounds,
+  outline:dumbbellsContour,
  },
 };
 

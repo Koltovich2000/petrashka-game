@@ -15,6 +15,8 @@ import {statKeys,type AdminValues} from './adminTypes';
 import {isTourSection,tourSections,type TourSection} from './tutorial';
 import {availableFloorCoin,floorCoinReward} from './floorCoin';
 import {startApartmentCleaning,squashApartmentRoach,trackApartment} from './apartment';
+import {buyPig,performJob,strokePig,type JobId} from './work';
+import {addMoney,isMoneyAmount} from './money';
 export type {AdminValues} from './adminTypes';
 
 export type GameCommand=
@@ -31,6 +33,8 @@ export type GameCommand=
  |{kind:'vote';pollId:string;choice:number}
  |{kind:'dailyClaim';day:number;id:TaskId}
  |{kind:'collectFloorCoin';id:number}
+ |{kind:'pigStroke'|'buyPig'}
+ |{kind:'workJob';id:JobId}
  |{kind:'cleanApartment';day:number}
  |{kind:'squashApartmentRoach';day:number;index:number}
  |{kind:'care';action:Action;food?:FoodId}
@@ -79,6 +83,9 @@ export function settleGame(game:Game,now:number,pauses:readonly PausePeriod[]=[]
 export function runGameCommand(game:Game,command:GameCommand,now:number,location:Location,admin=false,wallTime=now,pauses:readonly PausePeriod[]=[]):Game{
  const current=recordFloorMess(settleGame(game,now,pauses,wallTime),location);
  if(command.kind==='dailyClaim')return claimDailyReward(current,command.day,command.id);
+ if(command.kind==='pigStroke')return strokePig(current,wallTime);
+ if(command.kind==='buyPig')return buyPig(current);
+ if(command.kind==='workJob')return performJob(current,command.id,wallTime);
  if(command.kind==='cleanApartment'||command.kind==='squashApartmentRoach'){
   const day=dailyDay(wallTime);
   if(command.day!==day||!isLocation(location)||!current.introCompleted||current.health===0||current.hospital||current.tutorial<TUTORIAL.done)return current;
@@ -92,8 +99,8 @@ export function runGameCommand(game:Game,command:GameCommand,now:number,location
  }
  if(command.kind==='collectFloorCoin'){
   const coin=availableFloorCoin(current,wallTime);
-  const balance=current.economy.balance+floorCoinReward;
-  if(!coin||coin.id!==command.id||coin.location!==location||!Number.isSafeInteger(balance))return current;
+  const balance=addMoney(current.economy.balance,floorCoinReward);
+  if(!coin||coin.id!==command.id||coin.location!==location||!isMoneyAmount(balance))return current;
   return recordDailyEvent({...current,floorCoinClaim:coin.id,economy:{...current.economy,balance}},'floorCoin',wallTime);
  }
  if(command.kind==='rangeHairPaint'){
@@ -180,10 +187,9 @@ function applyCommand(game:Game,command:GameCommand,location:Location,admin:bool
    const value=command.values[key];
    if(typeof value==='number'&&Number.isSafeInteger(value)&&value>=0)setAdminStat(next,key,value);
   }
-  for(const key of ['balance','xp'] as const){
-   const value=command.values[key];
-   if(typeof value==='number'&&Number.isSafeInteger(value)&&value>=0)next.economy[key]=value;
-  }
+  const {balance,xp}=command.values;
+  if(isMoneyAmount(balance))next.economy.balance=balance;
+  if(typeof xp==='number'&&Number.isSafeInteger(xp)&&xp>=0)next.economy.xp=xp;
   return advance(next,game.updated);
  }
  default:return game;

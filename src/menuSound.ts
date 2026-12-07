@@ -2,6 +2,11 @@ import {getSoundContext,getEffectsOutput,isSoundMuted,soundEpoch,trackSoundSourc
 
 const controls=[
  '.bottom-nav button',
+ '.player-help',
+ '.player-gifts',
+ '.player-tasks',
+ '.sound-settings-rename',
+ '.sound-settings-save button',
  '.locations button',
  '.quick-actions button',
  '.computer-arcade button',

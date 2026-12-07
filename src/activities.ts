@@ -2,6 +2,7 @@ import {decorCatalog} from './decor';
 import {TUTORIAL} from './balance';
 import {advance,blocked,changeStat,COOLDOWNS,statLimit,tutorialReward,type Game} from './game';
 import {playerLevel} from './economy';
+import {addMoney} from './money';
 export const locationIds=['room','bathroom','hallway','hall'] as const;
 export type Location=typeof locationIds[number];
 export const locationLabels:Record<Location,string>={room:'Комната',bathroom:'Ванная',hallway:'Прихожая',hall:'Зал'};
@@ -176,7 +177,7 @@ export function finishActivity(g:Game):Game{
 export function buyFurniture(g:Game,id:FurnitureId):Game{
  const item=furnitureCatalog.find(i=>i.id===id);
  if(!item||g.health===0||g.tutorial<TUTORIAL.done||g.furniture[id]||g.economy.balance<item.price||playerLevel(g.economy.xp)<item.level||(id==='tray'&&!g.dog))return g;
- return {...g,economy:{...g.economy,balance:g.economy.balance-item.price},furniture:{...g.furniture,[id]:{x:item.x,y:item.y}},furnitureCosts:{...g.furnitureCosts,[id]:item.price}};
+ return {...g,economy:{...g.economy,balance:addMoney(g.economy.balance,-item.price)},furniture:{...g.furniture,[id]:{x:item.x,y:item.y}},furnitureCosts:{...g.furnitureCosts,[id]:item.price}};
 }
 export function parseFurniture(raw:unknown):Furniture{
  const result:Furniture={};

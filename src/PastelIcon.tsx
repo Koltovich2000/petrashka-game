@@ -9,9 +9,10 @@ import sleep from './assets/pastel/sleep.png';
 import clean from './assets/pastel/clean.png';
 import money from './assets/pastel/money.png';
 import tasks from './assets/pastel/tasks.png';
+import work from './assets/pastel/work.svg';
 import alarm from './assets/activity/alarm.png';
 
-const icons={wardrobe,range,room,shop,gifts,feed,play,sleep,clean,money,tasks,alarm};
+const icons={wardrobe,range,room,shop,gifts,feed,play,sleep,clean,money,tasks,work,alarm};
 
 export function PastelIcon({name}:{name:keyof typeof icons}){
  return <img className="pastel-icon" data-art={name} src={icons[name]} alt="" draggable={false}/>;

@@ -1,10 +1,11 @@
-import {activityReason,type ActivityKind,type FurnitureId,type Location} from './activities';
+import {activityReason,type FurnitureId,type Location} from './activities';
 import {useEffect,useId,useRef,useState,type CSSProperties,type ReactNode,type RefObject} from 'react';
 import {blocked,statLimit,feeling,gameDay,foodReason,hygieneMessage,type Action,type Game,type Stat} from './game';
 import {BALANCE,TUTORIAL,type FoodId} from './balance';
 import {beds} from './property';
 import {FoodTray} from './FoodTray';
-import {Room} from './Room';
+import {Room,type RoomActivityHandler} from './Room';
+import type {FloorCoinCollector} from './RoomFloorCoin';
 import type {SpeakerControls} from './useSpeaker';
 import {PastelIcon} from './PastelIcon';
 import ballArt from './assets/choices/ball.png';
@@ -65,9 +66,10 @@ function careGuide(game:Game,location:Location,feeding:boolean){
 }
 
 interface Props {
- onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
+ onActivity:RoomActivityHandler;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;onFeedDog:()=>void;
- onCollectCoin:(id:number)=>void;
+ onCollectCoin:FloorCoinCollector;
+ onPigStroke:()=>Promise<boolean>;
  onSquashRoach:(index:number,day:number)=>Promise<boolean>;
  onCleanApartment:(day:number)=>Promise<boolean>;
  onTasks:()=>void; speaker:SpeakerControls; onComputerReady:(id:string)=>void; adminControls?:ReactNode;
@@ -78,7 +80,7 @@ interface Props {
  tourPreview?:{section:'clean'|'computer';onOpen:()=>void};
 }
 
-export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLightChange,active,paused,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onCollectCoin,onSquashRoach,onCleanApartment,onTasks,speaker,onComputerReady,guideRoot,tourPreview,adminControls}:Props){
+export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLightChange,active,paused,wallTime,game,outfit,effect,gain,eatenFood,motionBusy,interact,setMotionBusy,onWake,onActivity,onCancelActivity,onWashStroke,onBallReturn,onFeedDog,onCollectCoin,onPigStroke,onSquashRoach,onCleanApartment,onTasks,speaker,onComputerReady,guideRoot,tourPreview,adminControls}:Props){
  const [mode,setMode]=useState<CareMode|null>(null);
  const [cleanOffer,setCleanOffer]=useState(false);
  const [openStat,setOpenStat]=useState<Stat|'dog'|null>(null);
@@ -226,7 +228,7 @@ export function HomeScreen({location,onLocationChange,ceilingLights,onCeilingLig
    </div>}
   </section>
   <Room onComputerReady={onComputerReady} speaker={speaker} tasksControl={tasksControl} playTray={playTray} location={location} onLocationChange={onLocationChange} onCollectCoin={onCollectCoin}
-   onSquashRoach={onSquashRoach} paused={paused} ceilingLights={ceilingLights} onCeilingLightChange={onCeilingLightChange}
+   onSquashRoach={onSquashRoach} onPigStroke={onPigStroke} paused={paused} ceilingLights={ceilingLights} onCeilingLightChange={onCeilingLightChange}
    onEnterRoom={()=>{setMode(null);onLocationChange('room');}} foodTray={mode==='feed'&&!blocked(game,'feed')?<FoodTray game={game} onFeed={feedAtMouth}/>:null} game={game} onActivity={onActivity} onCancelActivity={onCancelActivity} onWashStroke={onWashStroke} onBallReturn={onBallReturn} hygiene={game.hygiene} onWake={onWake} active={active} wallTime={wallTime} outfit={outfit} state={state} status={labels[state]} speech={speech} speechAction={speechAction} effect={effect} gain={gain} eatenFood={eatenFood} particles={particles} sleeping={sleeping} day={gameDay(game)} onBusy={setMotionBusy} careMode={mode} onCare={execute} canSleep={!blocked(game,'sleep')} canPet={!blocked(game,'pet')}/>
   {!game.dog&&game.dogCare?.diedAt!=null&&<p className="dog-care-panel" role="status">Собака умерла от голода. В магазине можно приютить нового питомца.</p>}
   <section className="quick-care" aria-label="Действия">

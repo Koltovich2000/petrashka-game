@@ -19,7 +19,7 @@ function Mop(){
  </g>;
 }
 
-export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewBox='0 0 100 104',hygiene=100,wetness=0,decals,joints,rangeFaces=false,yogaPose,showWaterPaint=true,runnyNose=false}:{outfit:Outfit;rangeFaces?:boolean;showWaterPaint?:boolean;runnyNose?:boolean;pose?:string;state?:string;hit?:string;viewBox?:string;hygiene?:number;wetness?:HairWetness;joints?:AvatarJoints;decals?:Partial<Record<AvatarLayer,ReactNode>>;yogaPose?:YogaPose}){
+export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewBox='0 0 100 104',hygiene=100,wetness=0,decals,joints,rangeFaces=false,yogaPose,showWaterPaint=true}:{outfit:Outfit;rangeFaces?:boolean;showWaterPaint?:boolean;pose?:string;state?:string;hit?:string;viewBox?:string;hygiene?:number;wetness?:HairWetness;joints?:AvatarJoints;decals?:Partial<Record<AvatarLayer,ReactNode>>;yogaPose?:YogaPose}){
  const holdingWeights=pose==='dumbbells'||pose==='dumbbell-stand',eating=pose==='eating';
  const top=catalog.top[o.top].color,pants=catalog.pants[o.pants].color,shoe=catalog.shoes[o.shoes].color,hat=catalog.hat[o.hat]?.color,acc=catalog.accessory[o.accessory]?.color;
  const articulated=joints?.waist!==undefined;
@@ -56,17 +56,6 @@ export function PixelAvatar({outfit:o,pose='idle',state='happy',hit='head',viewB
  {o.accessory===1&&<path d="M29 30H45V40H32ZM55 30H71L68 40H55ZM45 33H55" fill={acc}/>}
  {o.accessory===4&&<><path d="M22 35V16H28V10H72V16H78V35" fill="none" stroke={acc} strokeWidth="4"/><path d="M21 27H28V42H21ZM72 27H79V42H72Z" fill={acc}/></>}
  {stain('head')}{decals?.head}
- {runnyNose&&state!=='faint'&&<g transform="translate(51.5 38.5)" stroke="none" pointerEvents="none">
-  <g className="runny-nose-trail">
-   <path d="M-.8 0H.8V3H1.5V6.8H2V10H.2V7.5H-.4V4H-.8Z" fill="#677f31"/>
-   <path d="M-.2 0H.4V3.4H1V7H1.4V9.7H.6V7.2H0V3.4H-.2Z" fill="#bfe663"/>
-  </g>
-  <g className="runny-nose-drop">
-   <path d="M0 0H1.6V1.6H2.5V3.5H1.8V4.2H-.2V3.5H-.9V1.5H0Z" fill="#677f31"/>
-   <path d="M.4 .7H1.3V1.7H1.9V3.2H1.2V3.6H.2V3H-.2V1.9H.4Z" fill="#bfe663"/>
-   <path d="M.4 1.6H1V2.8H.4Z" fill="#f1ffb8"/>
-  </g>
- </g>}
  </g>;
  const torsoAccessories=<g className="avatar-torso-accessories">
  {o.accessory===2&&<path d="M39 47H61V54H54V67H47V54H39Z" fill={acc}/>}

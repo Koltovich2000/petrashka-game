@@ -1,5 +1,5 @@
 import {activeHairPaint,type HairPaint} from './waterPaint';
-import {rubles} from './money';
+import {addMoney,rubles} from './money';
 import {advanceDogCare,dogFoodPrice,dogMessInterval,dogReclaimPrice,dogSatiety,newDogCare,parseDogCare,type DogCare} from './dogSchedule';
 import {admit,billHospital,parseHospital,type Hospital} from './hospital';
 import {beds,parseBed,parseBusinesses,type Businesses} from './property';
@@ -16,12 +16,13 @@ import {isTourSection,tourSections,type TourSection} from './tutorial';
 import {remainingTime} from './duration';
 import {apartmentDirt,apartmentHealthLoss,finishApartmentCleaning,parseApartment,type Apartment} from './apartment';
 import {realGameTime,type PausePeriod} from './world';
+import {freshWork,parseWork,type WorkProgress} from './work';
 export type Stat=PlayerStat;
 export type Action='feed'|'pet'|'sleep'|'heal'|'wash'|'play';
 export const LAST_INTRO_SCENE=3;
-export type Game=Record<Stat,number>&{daily?:DailyProgress;dailyRewards?:DailyReward[];tourSection?:TourSection;characterName?:string;statLimits?:Partial<Record<Stat,number>>;introEdits?:Stat[];introScene?:number;hospital:Hospital|null;medicalDebt:number;protectedUntil:number;hairWashedAt:number|null;hairPaint?:HairPaint;furnitureCosts:Partial<Record<keyof Furniture,number>>;bedPurchasePrice:number|null;dog:boolean;dogCare:DogCare|null;dogFood?:number;roomAction:RoomAction|null;floorMess:Partial<Record<Location,true>>;floorCoinClaim?:number;pendingPollGift?:number;apartment?:Apartment;accidentActive:boolean;bed:keyof typeof beds;businesses:Businesses;furniture:Furniture;fitnessXP:number;training:{day:string;count:number};toiletBonusAt:number;version:4;economy:Economy;closet:Closet|null;introCompleted:boolean;rentPaid:boolean;cooldowns:Record<Action,number>;updated:number;born:number;sleepUntil:number|null;restUntil:number|null;baseClock:number;exhaustionClock:number;freeFoodAt:number;tutorial:number;cares:number};
+export type Game=Record<Stat,number>&{daily?:DailyProgress;dailyRewards?:DailyReward[];tourSection?:TourSection;characterName?:string;statLimits?:Partial<Record<Stat,number>>;introEdits?:Stat[];introScene?:number;hospital:Hospital|null;medicalDebt:number;protectedUntil:number;hairWashedAt:number|null;hairPaint?:HairPaint;furnitureCosts:Partial<Record<keyof Furniture,number>>;bedPurchasePrice:number|null;dog:boolean;dogCare:DogCare|null;dogFood?:number;roomAction:RoomAction|null;floorMess:Partial<Record<Location,true>>;floorCoinClaim?:number;pendingPollGift?:number;apartment?:Apartment;work?:WorkProgress;accidentActive:boolean;bed:keyof typeof beds;businesses:Businesses;furniture:Furniture;fitnessXP:number;training:{day:string;count:number};toiletBonusAt:number;version:4;economy:Economy;closet:Closet|null;introCompleted:boolean;rentPaid:boolean;cooldowns:Record<Action,number>;updated:number;born:number;sleepUntil:number|null;restUntil:number|null;baseClock:number;exhaustionClock:number;freeFoodAt:number;tutorial:number;cares:number};
 export const KEY='petrashka:v1';
-export const fresh=(now=Date.now()):Game=>({hospital:null,medicalDebt:0,protectedUntil:0,hairWashedAt:null,furnitureCosts:{},bedPurchasePrice:null,dog:false,dogCare:null,roomAction:null,floorMess:{},accidentActive:false,bed:'standard',businesses:{},furniture:{},fitnessXP:0,training:{day:'',count:0},toiletBonusAt:0,version:4,economy:{...newEconomy(),balance:0},closet:null,introCompleted:true,rentPaid:true,cooldowns:{feed:0,pet:0,sleep:0,heal:0,wash:0,play:0},health:100,food:100,mood:100,energy:100,hygiene:100,updated:now,born:now,sleepUntil:null,restUntil:null,baseClock:0,exhaustionClock:0,freeFoodAt:0,tutorial:TUTORIAL.done,cares:0});
+export const fresh=(now=Date.now()):Game=>({hospital:null,medicalDebt:0,protectedUntil:0,hairWashedAt:null,furnitureCosts:{},bedPurchasePrice:null,dog:false,dogCare:null,roomAction:null,floorMess:{},work:freshWork(),accidentActive:false,bed:'standard',businesses:{},furniture:{},fitnessXP:0,training:{day:'',count:0},toiletBonusAt:0,version:4,economy:{...newEconomy(),balance:0},closet:null,introCompleted:true,rentPaid:true,cooldowns:{feed:0,pet:0,sleep:0,heal:0,wash:0,play:0},health:100,food:100,mood:100,energy:100,hygiene:100,updated:now,born:now,sleepUntil:null,restUntil:null,baseClock:0,exhaustionClock:0,freeFoodAt:0,tutorial:TUTORIAL.done,cares:0});
 export const beginIntro=(now=Date.now()):Game=>({...fresh(now),introCompleted:false,rentPaid:false,tutorial:0});
 export const beginTutorial=(now=Date.now()):Game=>({...fresh(now),tutorial:0,food:55,energy:85,mood:75,hygiene:70,economy:{...newEconomy(),balance:0}});
 export const gameDay=(g:Game)=>1+Math.max(0,Math.floor((g.updated-g.born)/86_400_000));
@@ -58,7 +59,7 @@ export function tutorialReward(g:Game,step:number):Game{
  if(!reward)return g;
  const finished=step===TUTORIAL.sleep;
  const next={...g,tutorial:step+1,...(finished?{tourSection:tourSections[0]}:{}),
-  economy:{xp:g.economy.xp+reward.xp,balance:finished?(g.pendingPollGift??0):g.economy.balance+reward.money}};
+  economy:{xp:g.economy.xp+reward.xp,balance:finished?(g.pendingPollGift??0):addMoney(g.economy.balance,reward.money)}};
  if(finished)delete next.pendingPollGift;
  return next;
 }
@@ -159,7 +160,7 @@ export function feed(g:Game,id:FoodId,now=Date.now()):Game{
  let s=advance(g,now);if(foodReason(s,id))return s;const item=FOOD.find(f=>f.id===id)!;
  const price=s.tutorial===TUTORIAL.noodles?TUTORIAL.noodlePrice:item.price;
  if(s.economy.balance<price)return s;
- s={...s,food:changeStat(s,'food',item.food),mood:changeStat(s,'mood',item.mood),health:changeStat(s,'health',item.health),economy:{...s.economy,balance:s.economy.balance-price},freeFoodAt:id==='free'?s.updated+BALANCE.freeFoodCooldown:s.freeFoodAt,exhaustionClock:0,cares:s.cares+1,cooldowns:{...s.cooldowns,feed:s.updated+COOLDOWNS.feed}};
+ s={...s,food:changeStat(s,'food',item.food),mood:changeStat(s,'mood',item.mood),health:changeStat(s,'health',item.health),economy:{...s.economy,balance:addMoney(s.economy.balance,-price)},freeFoodAt:id==='free'?s.updated+BALANCE.freeFoodCooldown:s.freeFoodAt,exhaustionClock:0,cares:s.cares+1,cooldowns:{...s.cooldowns,feed:s.updated+COOLDOWNS.feed}};
  if(s.tutorial===0)s=tutorialReward(s,0);else if(s.tutorial===TUTORIAL.noodles)s=tutorialReward(s,TUTORIAL.noodles);
  return s;
 }
@@ -194,13 +195,13 @@ export function reclaimDog(game:Game):Game{
  const now=Math.floor(game.updated);
  return {...game,dog:true,
   dogCare:{...dogCare,startedAt:now,lastFedAt:now,nextMessAt:now+dogMessInterval},
-  economy:{...game.economy,balance:game.economy.balance-dogReclaimPrice},
+  economy:{...game.economy,balance:addMoney(game.economy.balance,-dogReclaimPrice)},
  };
 }
 export function buyDogFood(game:Game):Game{
  const portions=game.dogFood??0;
  if(!game.dog||game.economy.balance<dogFoodPrice||!Number.isSafeInteger(portions+1))return game;
- return {...game,dogFood:portions+1,economy:{...game.economy,balance:game.economy.balance-dogFoodPrice}};
+ return {...game,dogFood:portions+1,economy:{...game.economy,balance:addMoney(game.economy.balance,-dogFoodPrice)}};
 }
 export function feedDog(game:Game):Game{
  const portions=game.dogFood??0,care=game.dogCare;
@@ -234,6 +235,7 @@ export function parseSave(raw:string|null,now=Date.now(),deferAdvance=false):Gam
   s.floorMess={};
   for(const room of locationIds)if(data.floorMess?.[room]===true)s.floorMess[room]=true;
   if(!Number.isSafeInteger(data.floorCoinClaim)||data.floorCoinClaim<0)delete s.floorCoinClaim;
+  s.work=parseWork(data.work);
   if(!Number.isSafeInteger(data.pendingPollGift)||data.pendingPollGift<=0)delete s.pendingPollGift;
   if(data.apartment!==undefined){
    const apartment=parseApartment(data.apartment);

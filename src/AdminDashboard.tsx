@@ -5,7 +5,7 @@ import {rubles} from './economy';
 import {maxGiftWishLength} from './giftWish';
 import {GiftArtwork} from './GiftArtwork';
 import {AdminWorld,type WorldCommand} from './AdminWorld';
-import {isSuggestionStatus,suggestionStatuses,type GameSuggestion,type SuggestionStatus} from './suggestions';
+import {type GameSuggestion} from './suggestions';
 import type {WorldState} from './world';
 import './admin.css';
 
@@ -38,7 +38,7 @@ const errors:Record<string,string>={
  poll_gift_no_recipients:'Пока никто из игроков не выбрал твой вариант.',
  stat_limit:'Значение слишком велико. Уменьши число пунктов.',
  invalid_admin_command:'Проверь введённые значения.',invalid_gift_command:'Проверь пожелание и номер позиции.',
- invalid_suggestion_status:'Выбери статус из списка.',suggestion_not_found:'Предложение не найдено. Обнови список.',
+ suggestion_not_found:'Вопрос уже удалён. Обнови список.',
 };
 
 function useResource<T>(request:Request,path:string){
@@ -196,7 +196,7 @@ function PlayerForm({player,changePlayer,onSave,reload}:{player:PlayerDetails;ch
     const economy=field==='balance'||field==='xp';
     return <label key={field}>{adminLabels[field]}{field==='balance'?' (₽)':field==='xp'?' (XP)':' (%)'}
      {!economy&&<small className="admin-stat-limit">Лимит {player.limits[field]}%</small>}
-     <input type="number" inputMode="numeric" required min={0} step={field==='balance'?moneyScale:1} max={economy?Number.MAX_SAFE_INTEGER:player.limits[field]}
+     <input type="number" inputMode="numeric" required min={0} step={1} max={economy?Number.MAX_SAFE_INTEGER:player.limits[field]}
       disabled={mutation.busy||(!economy&&field==='health'&&player.hospitalized)}
       value={draft[field]??Math.floor(field==='balance'?displayMoney(player.values[field]):player.values[field])} onChange={event=>setDraft({...draft,[field]:event.target.value})}/>
     </label>;
@@ -300,17 +300,15 @@ function Journal({request}:{request:Request}){
 }
 
 function SuggestionInbox({request}:{request:Request}){
- const [filter,setFilter]=useState<SuggestionStatus|''>('');
  const [page,setPage]=useState(1);
- const inbox=useResource<SuggestionsPage>(request,`/suggestions?page=${page}${filter?'&status='+filter:''}`);
+ const [confirmId,setConfirmId]=useState<string|null>(null);
+ const inbox=useResource<SuggestionsPage>(request,`/suggestions?page=${page}`);
  const {data}=inbox;
  const mutation=useMutation();
- const statuses=Object.entries(suggestionStatuses).map(([id,label])=><option key={id} value={id}>{label}</option>);
-
- function change(id:string,value:string){
-  if(!isSuggestionStatus(value))return;
+ function remove(id:string){
   void mutation.run(async()=>{
-   await request('/suggestions',{id,status:value});
+   await request('/suggestions',{kind:'delete',id});
+   setConfirmId(null);
    inbox.reload();
   });
  }
@@ -318,12 +316,6 @@ function SuggestionInbox({request}:{request:Request}){
  return <section className="admin-section admin-suggestions" aria-label="Предложения игроков">
   <h3>Предложения игроков</h3>
   <div className="admin-inline">
-   <label>Фильтр по статусу <select value={filter} disabled={mutation.busy} onChange={event=>{
-    const value=event.currentTarget.value;
-    setPage(1);setFilter(isSuggestionStatus(value)?value:'');
-   }}>
-    <option value="">Все предложения</option>{statuses}
-   </select></label>
    <button type="button" disabled={mutation.busy} onClick={inbox.reload}>Обновить</button>
   </div>
   {mutation.error&&<p role="alert">{mutation.error}</p>}
@@ -335,7 +327,10 @@ function SuggestionInbox({request}:{request:Request}){
       <time className="admin-muted" dateTime={new Date(entry.createdAt).toISOString()}>{date.format(entry.createdAt)}</time>
      </div>
      <p className="admin-suggestion-text" dir="auto">{entry.text}</p>
-     <label>Статус <select value={entry.status} disabled={mutation.busy} onChange={event=>change(entry.id,event.currentTarget.value)}>{statuses}</select></label>
+     {confirmId===entry.id?<div className="admin-inline"><span>Удалить этот вопрос?</span>
+      <button type="button" className="admin-remove" disabled={mutation.busy} onClick={()=>remove(entry.id)}>Удалить</button>
+      <button type="button" disabled={mutation.busy} onClick={()=>setConfirmId(null)}>Отмена</button></div>:
+      <button type="button" className="admin-remove" disabled={mutation.busy} onClick={()=>setConfirmId(entry.id)}>Удалить вопрос</button>}
     </li>)}</ul>:<p className="admin-muted">Предложений пока нет.</p>}
     <Pagination data={data} onPage={setPage}/>
    </>:<p role="status">Загружаем предложения…</p>}

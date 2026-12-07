@@ -10,6 +10,7 @@ import {fresh} from '../src/game.ts';
 import {availableFloorCoin,nextFloorCoinChange} from '../src/floorCoin.ts';
 import {locationIds} from '../src/activities.ts';
 import {displayMoney} from '../src/money.ts';
+import {pigPrice} from '../src/work.ts';
 import {TUTORIAL} from '../src/balance.ts';
 import {maxSuggestionLength} from '../src/suggestions.ts';
 import {applyClothing} from '../src/economy.ts';
@@ -70,6 +71,30 @@ test('a shared floor coin lasts one hour and pays each player once per appearanc
  const next=availableFloorCoin(fresh(start),now);
  assert.equal(next.id,coin.id+1);
  assert.equal(displayMoney((await request('101',next.id,next.location)).economy.balance),1000);
+});
+
+test('the game API charges for the pig once and credits its strokes to the saved balance',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-pig-'));
+ const databasePath=join(directory,'game.sqlite');
+ const now=Date.parse('2026-12-05T05:30:00Z');
+ const botToken='pig-test';
+ const server=createAppServer({botToken,game:{databasePath,databaseUrl:'',clock:()=>now},gifts:{databasePath:':memory:'}});
+ t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
+ const store=await openGameStore(databasePath);
+ const game=fresh(now);
+ await store.change('123',()=>({state:{...game,economy:{...game.economy,balance:pigPrice}},events:[]}));
+ await store.close();
+ const command=kind=>appRequest(server,'/api/game',{location:'room',command:{kind}},
+  {authorization:'Bearer '+issueGameSession('123',botToken,now)});
+ const before=await command('pigStroke');
+ assert.equal(before.status,200);
+ assert.equal(before.data.state.economy.balance,pigPrice);
+ for(const [kind,balance] of [['buyPig',0],['buyPig',0],['pigStroke',0],['sync',0],['pigStroke',1],['pigStroke',1],['pigStroke',2],['sync',2]]){
+  const response=await command(kind);
+  assert.equal(response.status,200);
+  assert.equal(displayMoney(response.data.state.economy.balance),balance);
+  assert.equal(response.data.state.work.pigOwned,true);
+ }
 });
 
 test('road rankings record a completed best, paginate, and include the viewer outside the current page',async t=>{
@@ -838,7 +863,7 @@ test('suggestions store the signed-in player, survive retries and are listed onl
  assert.equal((await submit('222',{...first,text:'\n '})).status,400);
  assert.equal((await submit('222',{...first,text:'а'.repeat(maxSuggestionLength+1)})).status,400);
  assert.equal((await request(inbox,'222')).status,403);
- assert.equal((await request(inbox,'222',{id:first.id,status:'done'})).status,403);
+ assert.equal((await request(inbox,'222',{kind:'delete',id:first.id})).status,403);
  const createdAt=now;
  const retries=await Promise.all([submit('222',first),submit('222',first)]);
  assert.deepEqual(retries.map(reply=>reply.status),[200,200]);
@@ -852,13 +877,15 @@ test('suggestions store the signed-in player, survive retries and are listed onl
   {id:second.id,playerName:'Полосатик',text:second.text,createdAt:now,status:'new'},
   {id:first.id,playerName:'Рыжик',text:first.text.trim(),createdAt,status:'new'},
  ]);
- assert.equal((await request(inbox,'111',{id:first.id,status:'invalid'})).status,400);
- assert.equal((await request(inbox,'111',{id:randomUUID(),status:'done'})).status,404);
- assert.equal((await request(inbox,'111',{id:first.id,status:'reviewing'})).status,200);
+ assert.equal((await request(inbox,'111',{id:first.id,status:'reviewing'})).status,400);
+ assert.equal((await request(inbox,'111',{kind:'delete',id:'invalid'})).status,400);
+ assert.equal((await request(inbox,'111',{kind:'delete',id:randomUUID()})).status,404);
+ assert.equal((await request(inbox,'111',{kind:'delete',id:first.id})).status,200);
+ assert.equal((await request(inbox,'111',{kind:'delete',id:first.id})).status,404);
  server.emit('close');
  server=createAppServer(options);
  assert.equal((await request(inbox+'?status=new','111')).data.entries[0].id,second.id);
- assert.deepEqual((await request(inbox+'?status=reviewing','111')).data.entries.map(entry=>entry.id),[first.id]);
+ assert.deepEqual((await request(inbox,'111')).data.entries.map(entry=>entry.id),[second.id]);
  assert.equal((await request(inbox+'?status=invalid','111')).status,400);
 });
 

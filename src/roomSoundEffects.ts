@@ -2,12 +2,14 @@ import {getEffectsOutput} from './sound';
 import {trackSoundSource,soundEpoch,getSoundContext,isSoundMuted} from './sound';
 
 const effects={
- footstep:{file:'room-footsteps',duration:.225,gain:.5},
- sponge:{file:'bath-sponge',duration:.285,gain:.62},
- eating:{file:'eating-first-crunch',duration:1.32,gain:.68},
- ball:{file:'room-ball-contacts',duration:.52,gain:.74},
- 'dog-bark':{file:'dog-touch-bark',duration:1,gain:.68},
- 'dog-happy':{file:'dog-touch-puppy',duration:1,gain:.64},
+ footstep:{file:'room-footsteps.wav',duration:.225,gain:.5},
+ sponge:{file:'bath-sponge.wav',duration:.285,gain:.62},
+ eating:{file:'eating-first-crunch.wav',duration:1.32,gain:.68},
+ ball:{file:'room-ball-contacts.wav',duration:.52,gain:.74},
+ 'dog-bark':{file:'dog-touch-bark.wav',duration:1,gain:.68},
+ 'dog-happy':{file:'dog-touch-puppy.wav',duration:1,gain:.64},
+ 'pig-grunt':{file:'pig-grunts.wav',duration:.4,gain:.62},
+ 'floor-coin':{file:'floor-coin-pickup.mp3',gain:.62,maxDelay:350},
 } as const;
 type Effect=keyof typeof effects;
 const downloads=new Map<Effect,Promise<ArrayBuffer>>();
@@ -17,7 +19,7 @@ const nextClip:Partial<Record<Effect,number>>={};
 export function prepareRoomSound(kind:Effect){
  let cached=downloads.get(kind);
  if(!cached){
-  cached=fetch(`/assets/audio/${effects[kind].file}.wav`).then(response=>{
+  cached=fetch(`/assets/audio/${effects[kind].file}`).then(response=>{
    if(!response.ok)throw new Error('Room sound unavailable');
    return response.arrayBuffer();
   }).catch(error=>{downloads.delete(kind);throw error;});
@@ -40,18 +42,21 @@ export function playRoomSound(kind:Effect,ambient=false){
  let stopped=false;
  let playing:AudioBufferSourceNode|undefined;
  void recording.then(buffer=>{
-  if(epoch!==soundEpoch()||stopped||isSoundMuted()||document.hidden||performance.now()-at>100)return;
   const effect=effects[kind];
-  const count=Math.round(buffer.duration/effect.duration);
+  const maxDelay='maxDelay' in effect?effect.maxDelay:100;
+  if(epoch!==soundEpoch()||stopped||isSoundMuted()||document.hidden||performance.now()-at>maxDelay)return;
+  const duration='duration' in effect?effect.duration:buffer.duration;
+  const count=Math.round(buffer.duration/duration);
   if(!count)return;
-  const index=kind==='ball'||kind==='dog-happy'?Math.floor(Math.random()*count):(nextClip[kind]??0)%count;
+  const random=kind==='ball'||kind==='dog-happy'||kind==='pig-grunt';
+  const index=random?Math.floor(Math.random()*count):(nextClip[kind]??0)%count;
   nextClip[kind]=index+1;
   const source=trackSoundSource(audio.createBufferSource()),gain=audio.createGain();
   source.buffer=buffer;gain.gain.value=effect.gain;
   source.connect(gain).connect(getEffectsOutput(audio));
   playing=source;
   source.onended=()=>{playing=undefined;source.disconnect();gain.disconnect();};
-  source.start(0,index*effect.duration,effect.duration);
+  source.start(0,index*duration,duration);
  }).catch(()=>{});
  return ()=>{
   if(stopped)return;

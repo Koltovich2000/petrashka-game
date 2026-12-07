@@ -1,5 +1,6 @@
 import {TUTORIAL,xpProgress} from './balance';
 import {advance, type Game} from './game';
+import {addMoney} from './money';
 
 export const beds = {
  standard: {name: 'Обычная кровать', energy: 24, price: 0, level: 1},
@@ -24,7 +25,7 @@ export function bedReason(g: Game, bed: BedUpgrade): string {
 export function buyBed(game: Game, bed: BedUpgrade, now = Date.now()): Game {
  const g = advance(game, now);
  if (bedReason(g, bed)) return g;
- return {...g, bed, bedPurchasePrice:beds[bed].price, economy: {...g.economy, balance: g.economy.balance - beds[bed].price}};
+ return {...g, bed, bedPurchasePrice:beds[bed].price, economy: {...g.economy, balance:addMoney(g.economy.balance,-beds[bed].price)}};
 }
 
 export function parseBed(value: unknown): Bed {
@@ -57,7 +58,7 @@ export function openBusiness(game: Game, id: Business, now = Date.now()): Game {
  if (businessReason(g, id)) return g;
  return {
   ...g, businesses: {...g.businesses, [id]: g.updated},
-  economy: {...g.economy, balance: g.economy.balance - businesses[id].price},
+  economy: {...g.economy, balance:addMoney(g.economy.balance,-businesses[id].price)},
  };
 }
 
@@ -78,7 +79,7 @@ export function collectBusiness(game: Game, id: Business, now = Date.now()): Gam
  const nextSince = capReached ? g.updated : since + income * hour / businesses[id].profit;
  return {
   ...g, businesses: {...g.businesses, [id]: nextSince},
-  economy: {...g.economy, balance: g.economy.balance + income},
+  economy: {...g.economy, balance:addMoney(g.economy.balance,income)},
  };
 }
 

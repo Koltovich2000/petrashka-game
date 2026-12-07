@@ -178,6 +178,18 @@ html[data-effects=light] .sound-settings::backdrop {backdrop-filter:none}
  width:70%;
  margin-top:6.6cqw;
 }
+.modern button.sound-settings-rename:not(.mascot):not(.mini-stats button){
+ justify-self:center;
+ width:70%;
+ margin-top:4cqw;
+ padding:10px;
+ border:1px solid #e6c6ff;
+ border-radius:14px;
+ background:#583778;
+ color:#fff5ff;
+ font-size:clamp(12px,4cqw,17px);
+ font-weight:800;
+}
 .sound-settings-save::before,.sound-settings-save::after {top:38%}
 .modern .sound-settings-save button:not(.mascot):not(.mini-stats button) {
  display:flex;

@@ -14,7 +14,7 @@ import {Dog,type DogBallPartner} from './Dog';
 import type {DogMess} from './dogSchedule';
 import {FoodPicture} from './FoodTray';
 import {GameIcon} from './GameIcon';
-import {RoomFloorCoin} from './RoomFloorCoin';
+import {RoomFloorCoin,type FloorCoinCollector} from './RoomFloorCoin';
 import {ApartmentClutter,useFloorClutterGeometry} from './ApartmentClutter';
 import {ApartmentSweeper,useApartmentSweep} from './ApartmentSweep';
 import {apartmentDirt,clearedBySweep} from './apartment';
@@ -26,6 +26,8 @@ import type {FoodId} from './balance';
 import {HallWindow,RoomWindow} from './RoomWindow';
 import {roomLighting} from './roomLighting';
 import {RoomObjects} from './RoomObjects';
+import {SecretPig} from './SecretPig';
+import {canStrokePig,ownsPig} from './work';
 import {RoomObjectOutline,objectBounds} from './RoomObjectOutline';
 import {activities,activityLocation,activityReason,locationLabels,BATH_READY_AT,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {HygieneEffects,PixelPoop,PixelPuddle} from './HygieneEffects';
@@ -33,7 +35,7 @@ import {statLimit,type Action,type Game} from './game';
 import {beds} from './property';
 import {remainingTime} from './duration';
 import type {CareMode} from './HomeScreen';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { PixelAvatar } from './PixelAvatar';
 import type { Outfit } from './wardrobe';
 import {hairWetness} from './hair';
@@ -75,12 +77,14 @@ type Phase='idle'|'dragging'|'falling'|'landed'|'getting-up'|'walking'|'reacting
 type Motion={x:number;y:number;vx:number;vy:number;tilt:number;phase:Phase;elapsed:number;direction:number};
 const resting=():Motion=>({x:0,y:0,vx:0,vy:0,tilt:0,phase:'idle',elapsed:0,direction:1});
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
+export type RoomActivityHandler=(kind:ActivityKind,dogMessAt?:number,event?:MouseEvent<HTMLButtonElement>)=>void;
 interface Props {
  speaker:SpeakerControls; onComputerReady:(id:string)=>void; tasksControl:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
  ceilingLights:Partial<Record<Location,boolean>>;onCeilingLightChange:(location:Location,on:boolean)=>void;
- game:Game;onActivity:(kind:ActivityKind,dogMessAt?:number)=>void;onCancelActivity:()=>Promise<boolean>;
+ game:Game;onActivity:RoomActivityHandler;onCancelActivity:()=>Promise<boolean>;
  onWashStroke:(id:string)=>void;onBallReturn:(id:string)=>void;
- onCollectCoin:(id:number)=>void;
+ onCollectCoin:FloorCoinCollector;
+ onPigStroke:()=>Promise<boolean>;
  onSquashRoach:(index:number,day:number)=>Promise<boolean>;
  active:boolean; paused:boolean; wallTime:number; hygiene:number; onWake:()=>void; outfit:Outfit; state:string; status:string; speech:string;
  speechAction?:{label:string;run:()=>void};
@@ -359,6 +363,7 @@ export function Room(p:Props){
   '--toilet-lift-duration':`${toiletUseAt-toiletWalkMs}ms`,'--toilet-lift-delay':`${-Math.max(0,toiletElapsed-toiletWalkMs)}ms`,
  } as CSSProperties:walkStyle;
  const busy=motion.phase!=='idle';
+ const enjoyingPetting=!busy&&!activeAction&&!p.sleeping&&p.effect==='pet';
  const eatingFood=!busy&&!activeAction&&!p.sleeping&&p.state!=='faint'?p.eatenFood:null;
  const dancing=speaker.playing&&p.active&&!busy&&!activeAction&&!p.sleeping&&!restUntil&&!p.effect&&!eatingFood&&p.state!=='faint';
  const avatarPose=sceneWalking||approaching?'walking':toiletPhase==='open'?'idle':dumbbellPhase==='reach'?'dumbbell-reach':dumbbellPhase==='stand'?'dumbbell-stand':eatingFood?'eating':dancing?'dancing':actionKind??motion.phase;
@@ -375,8 +380,10 @@ export function Room(p:Props){
  const lighting=location==='bathroom'?'indoor':roomLighting(p.wallTime);
  const ceilingLamp=location==='bathroom'?'bathroomLamp':location==='hallway'?'hallwayLamp':null;
  const ceilingLightOn=p.ceilingLights[location]??(lighting==='indoor'||lighting==='night');
- return <><section ref={stage} className={'room photo-room '+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(computerAtDesk?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')+(sweep?' apartment-sweeping':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={lighting} data-ceiling-light={ceilingLamp?(ceilingLightOn?'on':'off'):undefined} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
- <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={p.onActivity} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
+ const showPig=p.active&&location==='room'&&ownsPig(p.game.work);
+ const pigBesideActor=showPig&&!activeAction&&!p.sleeping&&!sceneWalking&&!sweep;
+ return <><section ref={stage} className={'room photo-room'+(pigBesideActor?' with-secret-pig':'')+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(computerAtDesk?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')+(sweep?' apartment-sweeping':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={lighting} data-ceiling-light={ceilingLamp?(ceilingLightOn?'on':'off'):undefined} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
+ <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={(kind,event)=>p.onActivity(kind,undefined,event)} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
  {ceilingLamp&&<button type="button" className="room-object object-ceiling-lamp" style={objectBounds(ceilingLamp)}
   aria-label="Потолочная лампа" aria-pressed={ceilingLightOn} title={ceilingLightOn?'Выключить свет':'Включить свет'}
   onClick={()=>p.onCeilingLightChange(location,!ceilingLightOn)}><RoomObjectOutline object={ceilingLamp}/></button>}
@@ -423,7 +430,7 @@ export function Room(p:Props){
   const isScrubbing=scrubbing&&cleanupPoint===point;
   return <button key={mess?.at??'player'} type="button" className={`floor-mess${mess?' dog-mess':''}${isScrubbing?' scrubbing':''}`}
    style={{left:`${x*100}%`,bottom,width:size,height:size}} aria-label={label} title={reason||label}
-   disabled={busy||Boolean(reason)} onClick={()=>p.onActivity('clean',mess?.at)}>
+   disabled={busy||Boolean(reason)} onClick={event=>p.onActivity('clean',mess?.at,event)}>
    {mess?.kind==='pee'?<PixelPuddle/>:<PixelPoop/>}{isScrubbing&&<><i/><i/></>}
   </button>;
  })}</div>}
@@ -446,7 +453,7 @@ export function Room(p:Props){
  <button disabled={p.state==='faint'} className={`mascot ${p.state} ${busy?'':p.effect}`} aria-label="Петрашка: проведите по голове туда и обратно, чтобы погладить, или потяните за туловище, чтобы поднять" onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={e=>e.preventDefault()} onClick={e=>{if(e.detail===0&&!busy&&p.canPet&&!p.careMode)p.onCare('pet');}}>
  <span key={dumbbellPhase??(p.effect==='pet'?`pet-${p.game.cares}`:hitCount)} className="layered-character" role="img" aria-label={`Петрашка: ${busy?phaseText:p.status}`}>
   {toiletPhase==='use'?<ToiletRearAvatar outfit={p.outfit} wetness={wetness}/>
-   :<PixelAvatar outfit={p.outfit} state={actionKind==='ball'||sleepWalking||eatingFood?'happy':p.state} pose={avatarPose} hit={hit} hygiene={p.hygiene} wetness={wetness} runnyNose={p.active}/>}
+   :<PixelAvatar outfit={p.outfit} state={enjoyingPetting||actionKind==='ball'||sleepWalking||eatingFood?'happy':p.state} pose={avatarPose} hit={hit} hygiene={p.hygiene} wetness={wetness}/>}
  </span>
  {eatingFood&&<span className="eating-food" aria-hidden="true">
   <FoodPicture id={eatingFood}/>
@@ -461,6 +468,7 @@ export function Room(p:Props){
  {computerAtDesk&&<span className="screen-spark" aria-hidden="true">✦</span>}
  {motion.phase==='dragging'&&<span className="fright" aria-hidden="true">!</span>}
  </div>
+ {showPig&&<SecretPig enabled={!p.paused&&canStrokePig(p.game)} onStroke={p.onPigStroke}/>}
  {p.active&&location==='hallway'&&activeAction?.kind==='ball'&&!approaching&&
   <BallScene key={activeAction.id} actor={actor} dogPartner={dogBallPartner} round={activeAction.returns} onReturn={()=>p.onBallReturn(activeAction.id)}/>}
  {!busy&&!p.sleeping&&p.particles.length>0&&<div key={p.effect==='pet'?p.game.cares:p.effect} className={'particles '+p.effect} aria-hidden="true">{p.particles.map((symbol,i)=><span key={i}>{symbol}</span>)}</div>}

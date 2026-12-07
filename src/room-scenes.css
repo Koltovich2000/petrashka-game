@@ -20,22 +20,14 @@
 .apartment-decor[data-decor=hallBookcase]{z-index:2}
 .apartment-decor[data-decor=hallPlant]{z-index:3}
 .modern .photo-room .locations{grid-template-columns:repeat(4,minmax(0,1fr))}
-.runny-nose-trail{transform-origin:0 0;animation:runny-nose-stretch 5s linear infinite}
-.runny-nose-drop{animation:runny-nose-fall 5s linear infinite}
-@keyframes runny-nose-stretch{
- 0%{transform:scaleY(.08)}
- 78%{transform:scaleY(1);opacity:1}
- 86%,100%{transform:scaleY(.08);opacity:0}
-}
-@keyframes runny-nose-fall{
- 0%{transform:translateY(.6px)}
- 78%{transform:translateY(9.2px)}
- 86%{opacity:1}
- 100%{transform:translate(1.7px,22px);opacity:0}
+.photo-room .mascot.pet .avatar-head{animation:head-pleased .8s ease-in-out 3}
+@keyframes head-pleased{
+ 0%,100%{transform:rotate(0)}
+ 30%{transform:translateY(.4px) rotate(-5deg)}
+ 68%{transform:translateY(.4px) rotate(4deg)}
 }
 @media(prefers-reduced-motion:reduce){
- .runny-nose-trail{display:none}
- .runny-nose-drop{animation:none}
+ .photo-room .mascot.pet .avatar-head{animation:none}
 }
 .modern .photo-room button.room-coin:not(.mascot):not(.mini-stats button){
  position:absolute;z-index:6;display:grid;place-items:center;width:44px;height:44px;
@@ -71,8 +63,24 @@
 @keyframes room-coin-spin{to{transform:rotateY(360deg)}}
 @keyframes room-coin-float{50%{transform:translateY(-5px)}}
 @keyframes room-coin-shine{0%,24%,100%{opacity:0;transform:scale(.3)}10%{opacity:1;transform:scale(1)}}
+.room-coin-flight{
+ position:fixed;z-index:90;pointer-events:none;
+ animation:room-coin-fly .62s cubic-bezier(.28,.65,.38,1) both;
+}
+.room-coin-flight .room-coin-art{animation:none;margin:0}
+.room-coin-flight .room-coin-spin{animation-duration:.42s}
+@keyframes room-coin-fly{
+ from{transform:translate(-50%,-50%) scale(1)}
+ 30%{transform:translate(calc(var(--coin-flight-x)*.18 - 50%),calc(var(--coin-flight-y)*.34 - 27px - 50%)) scale(1.16)}
+ to{transform:translate(calc(var(--coin-flight-x) - 50%),calc(var(--coin-flight-y) - 50%)) scale(.38)}
+}
 @media(prefers-reduced-motion:reduce){
  .room-coin-art,.room-coin-spin,.room-coin-shine{animation:none}
+ .room-coin-flight{animation:room-coin-flight-short .12s both}
+}
+@keyframes room-coin-flight-short{
+ from{opacity:0}
+ to{opacity:1;transform:translate(calc(var(--coin-flight-x) - 50%),calc(var(--coin-flight-y) - 50%)) scale(.38)}
 }
 @media(max-width:350px){
  .modern .photo-room .locations button:not(.mascot):not(.mini-stats button){gap:2px;font-size:10px}

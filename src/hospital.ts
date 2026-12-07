@@ -3,6 +3,7 @@ import {beds,type BedUpgrade} from './property';
 import {catalog,categoryKeys,defaultOutfit,removePurchasedClothing,starterCloset,type Category} from './wardrobe';
 import {changeStat,type Game} from './game';
 import {statKeys} from './adminTypes';
+import {addMoney,isMoneyAmount} from './money';
 
 export const hospitalRules={hour:3_600_000,rate:100,ads:3,protection:6*3_600_000,
  recovery:{health:50,energy:30,food:30,mood:20,hygiene:30}} as const;
@@ -59,17 +60,17 @@ export function billHospital(game:Game,now:number):Game{
 
 export function hospitalQuote(game:Game,hospital:Hospital){
  const soldValue=hospital.sales.reduce((sum,item)=>sum+item.price,0);
- const due=Math.max(0,hospital.cost-hospital.balanceSpent-soldValue);
+ const due=Math.max(0,addMoney(addMoney(hospital.cost,-hospital.balanceSpent),-soldValue));
  const cash=Math.min(game.economy.balance,due);
- let remaining=due-cash;
+ let remaining=addMoney(due,-cash);
  const sales:Asset[]=[];
  if(remaining>0)for(const asset of assets(game)){
   sales.push(asset);
-  remaining-=asset.price;
+  remaining=addMoney(remaining,-asset.price);
   if(remaining<=0)break;
  }
  return {due,cash,sales,writtenOff:Math.max(0,remaining),
-  balanceAfter:game.economy.balance-cash+Math.max(0,-remaining)};
+  balanceAfter:addMoney(addMoney(game.economy.balance,-cash),Math.max(0,-remaining))};
 }
 
 function recover(game:Game,hospital:Hospital):Game{
@@ -110,7 +111,7 @@ export function dischargeHospitalWithoutLosses(game:Game,startedAt:number):Game{
  const hospital=game.hospital;
  if(!hospital||hospital.startedAt!==startedAt)return game;
  const restored=hospital.sales.reduce<Game>(restoreAsset,game);
- const balance=Math.min(Number.MAX_SAFE_INTEGER,restored.economy.balance+hospital.balanceSpent);
+ const balance=Math.min(Number.MAX_SAFE_INTEGER,addMoney(restored.economy.balance,hospital.balanceSpent));
  return recover({...restored,economy:{...restored.economy,balance}},hospital);
 }
 
@@ -118,9 +119,9 @@ export function parseHospital(raw:unknown,updated:number):Hospital|null{
  if(!raw||typeof raw!=='object')return null;
  const value=raw as Hospital;
  const {status,startedAt,billedHours,cost,balanceSpent}=value;
- const amounts=[billedHours,cost,balanceSpent];
+ const amounts=[billedHours,cost];
  if(status!=='hospitalized'||!Number.isSafeInteger(startedAt)||startedAt<0||startedAt>updated||
-  amounts.some(n=>!Number.isSafeInteger(n)||n<0)||!Array.isArray(value.sales))return null;
+  amounts.some(n=>!Number.isSafeInteger(n)||n<0)||!isMoneyAmount(balanceSpent)||!Array.isArray(value.sales))return null;
  const sales=value.sales.filter(asset=>asset&&typeof asset.name==='string'&&Number.isSafeInteger(asset.price)&&asset.price>0&&(
   (asset.kind==='furniture'&&furnitureCatalog.some(item=>item.id===asset.id))||
   (asset.kind==='bed'&&(asset.id==='comfort'||asset.id==='premium'))||

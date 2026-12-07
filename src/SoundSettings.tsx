@@ -18,12 +18,13 @@ type Props={
  onChange:(channel:Channel,value:number)=>void;
  onSave:()=>void;
  onClose:()=>void;
+ onRename?:()=>void;
  notifications?:ReactNode;
  gameToken?:string;
  location:Location;
 };
 
-export function SoundSettings({settings,onChange,onSave,onClose,notifications,gameToken,location}:Props){
+export function SoundSettings({settings,onChange,onSave,onClose,onRename,notifications,gameToken,location}:Props){
  const dialog=useRef<HTMLDialogElement>(null);
  const title=useId();
  const [writing,setWriting]=useState(false);
@@ -51,7 +52,7 @@ export function SoundSettings({settings,onChange,onSave,onClose,notifications,ga
   onCancel={event=>{event.preventDefault();close();}} onClick={event=>event.stopPropagation()}>
   <div className="sound-settings-card" data-suggestion={writing||undefined}>
    <button type="button" className="sound-settings-close" aria-label={writing?'Назад к настройкам':'Закрыть'} autoFocus={!writing} onClick={close}>×</button>
-   <h2 className="sound-settings-heading" id={title}>{writing?suggestionTitle:'Настройки звука'}</h2>
+   <h2 className="sound-settings-heading" id={title}>{writing?suggestionTitle:'Настройки'}</h2>
    {writing?<SuggestionForm token={gameToken} location={location}/>:<>
    <div className="sound-settings-fields">
     {controls.map(({id,title:labelText,label,icon})=>{
@@ -66,6 +67,7 @@ export function SoundSettings({settings,onChange,onSave,onClose,notifications,ga
      </label>;
     })}
    </div>
+   {onRename&&<button type="button" className="sound-settings-rename" onClick={onRename}>Изменить ник</button>}
    <div className="sound-settings-save">
     <button type="button" onClick={onSave}><img src={saveIcon} alt="" draggable={false}/>Сохранить</button>
    </div>

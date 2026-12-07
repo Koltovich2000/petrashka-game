@@ -2,6 +2,7 @@ import {defaultStatLimits} from '../src/adminTypes.ts';
 import {TUTORIAL} from '../src/balance.ts';
 import {parseSave} from '../src/game.ts';
 import {gameTime,pollGiftAmount,pollGiftPrefix,pollGiftText} from '../src/world.ts';
+import {addMoney,isMoneyAmount} from '../src/money.ts';
 
 export const worldTables=`
  CREATE TABLE IF NOT EXISTS petrashka_stat_limits (
@@ -154,8 +155,8 @@ export function worldStore(transaction,lockPlayers=''){
      const state=loaded?.version===4?loaded:parseSave(raw,gameAt,true);
      // Keep the gift apart from the balance that the care tutorial resets at its end.
      const trained=state.introCompleted&&state.tutorial>=TUTORIAL.done;
-     const balance=(trained?state.economy.balance:state.pendingPollGift??0)+pollGiftAmount;
-     if(!Number.isSafeInteger(balance)){
+     const balance=addMoney(trained?state.economy.balance:state.pendingPollGift??0,pollGiftAmount);
+     if(!isMoneyAmount(balance)){
       throw Object.assign(new Error('Poll gift balance overflow'),{status:409,code:'balance_limit'});
      }
      if(trained)state.economy.balance=balance;

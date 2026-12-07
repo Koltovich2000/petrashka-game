@@ -2,7 +2,7 @@ import {apartmentCleanMs,locationIds,type ApartmentCleaning,type Location} from 
 import {TUTORIAL} from './balance';
 import {dailyDay} from './dailyClock';
 import type {Game} from './game';
-import {storedMoney} from './money';
+import {addMoney,storedMoney} from './money';
 
 export type Apartment={cleanDay:number;roaches?:{day:number;masks:Partial<Record<Location,number>>}};
 export const apartmentCleanPrice=storedMoney(150);
@@ -93,7 +93,7 @@ export function startApartmentCleaning(game:Game,location:Location,day:number):G
  if(game.roomAction||game.sleepUntil!==null||game.restUntil!==null||!apartmentNeedsCleaning(game,day)||game.economy.balance<apartmentCleanPrice)return game;
  const started=game.updated;
  return {...game,roomAction:{kind:'apartmentClean',id:`${started}-apartmentClean`,started,ends:started+apartmentCleanMs,bonus:false,
-  cleanupLocation:location,apartmentDay:day},economy:{...game.economy,balance:game.economy.balance-apartmentCleanPrice}};
+  cleanupLocation:location,apartmentDay:day},economy:{...game.economy,balance:addMoney(game.economy.balance,-apartmentCleanPrice)}};
 }
 
 export function finishApartmentCleaning(game:Game,wallTime:number):Game{

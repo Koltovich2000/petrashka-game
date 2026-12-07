@@ -144,8 +144,8 @@ function playerQueries(query,change,changeAll,close,world,notifications,sqlite=f
    return {page,pages,entries:rows.map(row=>({id:row.id,playerName:row.player_name,text:row.body,
     createdAt:Number(row.created_at),status:row.status}))};
   },
-  async setSuggestionStatus(id,status){
-   const [updated]=await query('UPDATE petrashka_suggestions SET status=? WHERE id=? RETURNING id',[status,id]);
+  async deleteSuggestion(id){
+   const [updated]=await query('DELETE FROM petrashka_suggestions WHERE id=? RETURNING id',[id]);
    return Boolean(updated);
   },
   async statLimits(){

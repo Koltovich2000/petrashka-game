@@ -148,7 +148,7 @@
 }
 .pastel-ui .player-wallet strong {min-width:0;max-width:22vw;overflow:hidden;text-overflow:ellipsis}
 .pastel-ui .player-wallet .pastel-icon {width:clamp(14px,4.4vw,25px);height:auto;flex:none}
-.pastel-ui .player-bar button:is(.player-help,.rename-pencil):not(.mascot):not(.mini-stats button) {
+.pastel-ui .player-bar button:is(.player-help,.player-gifts,.rename-pencil):not(.mascot):not(.mini-stats button) {
  display:grid;
  place-items:center;
  flex:none;
@@ -158,9 +158,11 @@
  background:linear-gradient(145deg,#a488ed,#7952c7);
  box-shadow:0 2px 3px #5739904a,inset 0 1px #f4dcff73;
 }
-.pastel-ui .player-bar .player-help {width:clamp(28px,7.4vw,40px);height:clamp(28px,7.4vw,40px)}
+.pastel-ui .player-bar :is(.player-help,.player-gifts) {width:clamp(28px,7.4vw,40px);height:clamp(28px,7.4vw,40px)}
 .pastel-ui .player-bar .player-help svg {width:58%;height:58%;filter:none}
 .pastel-ui .player-help path {stroke:#fff;stroke-width:.4px}
+.pastel-ui .player-bar .player-gifts .pastel-icon {width:80%;height:80%}
+.pastel-ui .player-bar .player-gifts[aria-current=page] {outline:2px solid #ffc12b;outline-offset:1px}
 .pastel-ui .player-bar .rename-pencil {width:clamp(15px,4.5vw,23px);height:clamp(15px,4.5vw,23px)}
 .pastel-ui .rename-pencil svg {width:67%;height:67%}
 .pastel-ui .rename-pencil path:first-child {fill:#fff6ff;stroke:#fff6ff}

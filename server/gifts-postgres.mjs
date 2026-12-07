@@ -28,8 +28,9 @@ export async function openGiftsPostgres(connectionString) {
     ALTER TABLE petrashka_gifts ADD COLUMN IF NOT EXISTS wish TEXT NOT NULL DEFAULT '';
     ALTER TABLE petrashka_gifts ADD COLUMN IF NOT EXISTS removed INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE petrashka_gifts ADD COLUMN IF NOT EXISTS stand_position BIGINT;
+    ALTER TABLE petrashka_gifts ADD COLUMN IF NOT EXISTS stand_since BIGINT;
     CREATE INDEX IF NOT EXISTS petrashka_gift_ranking
-    ON petrashka_gifts(price DESC, paid_at ASC, paid_order ASC) WHERE status = 'paid';
+    ON petrashka_gifts(price DESC, paid_at DESC, paid_order DESC) WHERE status = 'paid';
    `);
    await client.query('COMMIT');
   } catch (error) {

@@ -1,0 +1,21 @@
+.work-screen{max-width:860px;margin:auto;padding-bottom:24px;color:#fff4fb}
+.work-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:2px 0 13px}
+.work-heading h1{margin:0;font-size:clamp(25px,7vw,37px);line-height:1}
+.work-kicker{color:#ffd47d;font-size:11px;font-weight:900;letter-spacing:.13em}
+.work-card{border:2px solid #d5acee;border-radius:22px;background:linear-gradient(155deg,#513678,#30264f);box-shadow:0 7px 20px #11112a7a,inset 0 1px #fff3ff5e}
+.pig-card{padding:clamp(12px,3vw,20px)}
+.pig-card>h2{margin:5px 0 0;font-size:clamp(20px,5.5vw,29px)}
+.pig-card>p{margin:8px 0 12px;color:#f5dcf8;font-size:clamp(12px,3.2vw,15px);line-height:1.4}
+.modern .pig-buy-button:not(.mascot):not(.mini-stats button){display:block;width:100%;margin-top:12px;min-height:44px;padding:8px 12px;border-color:#ffc873;background:linear-gradient(#ffebae,#ffc86e);color:#4d2b46;font-weight:900}
+.modern .pig-buy-button:disabled{opacity:.7}
+.work-more-title{margin:20px 0 10px;font-size:19px}
+.work-jobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.work-job{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;padding:13px}
+.work-job-icon{font-size:27px}
+.work-job h3{margin:2px 0 4px;font-size:16px}
+.work-job p{margin:0 0 6px;color:#f0d7f0;font-size:12px;line-height:1.3}
+.work-job small{color:#ffd891;font-size:11px}
+.modern .work-job button:not(.mascot):not(.mini-stats button){grid-column:1/-1;min-height:40px;padding:8px 7px;border-color:#ffc873;background:linear-gradient(#ffebae,#ffc86e);color:#4d2b46;font-size:12px;font-weight:900}
+.work-job button:disabled{filter:grayscale(.4);opacity:.65}
+.work-feedback{margin:12px 0;padding:9px 12px;border-radius:10px;background:#675186;text-align:center;font-weight:800}
+@media(max-width:500px){.work-jobs{grid-template-columns:1fr}.work-job{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}.modern .work-job button:not(.mascot):not(.mini-stats button){grid-column:3;max-width:116px}}

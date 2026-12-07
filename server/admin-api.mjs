@@ -3,6 +3,7 @@ import {parseGiftWish} from '../src/giftWish.ts';
 import {pollLimits} from '../src/world.ts';
 import {isSuggestionId,isSuggestionStatus} from '../src/suggestions.ts';
 import {gameSessionId} from './game-session.mjs';
+import {isMoneyAmount} from '../src/money.ts';
 
 const uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const operationId=new RegExp(`^${uuid}$`,'i');
@@ -36,7 +37,7 @@ function playerCommand(body){
  const fields=Object.keys(body.values).sort();
  if(!fields.length||fields.some(field=>{
   const value=body.values[field];
-  return !Object.hasOwn(adminLabels,field)||!Number.isSafeInteger(value)||value<0;
+  return !Object.hasOwn(adminLabels,field)||(field==='balance'?!isMoneyAmount(value):!Number.isSafeInteger(value)||value<0);
  }))return null;
  return {kind:'edit',values:Object.fromEntries(fields.map(field=>[field,body.values[field]]))};
 }
@@ -106,8 +107,8 @@ export function createAdminApi({botToken,admins,game,gifts}){
    if(req.method==='POST'&&(player||path==='/api/admin/players/adjust'||path==='/api/admin/gifts'||path==='/api/admin/world'||path==='/api/admin/suggestions')){
     const body=await readCommand(req);
     if(path==='/api/admin/suggestions'){
-     if(!isSuggestionId(body?.id)||!isSuggestionStatus(body.status))return reply(res,400,{error:'invalid_suggestion_status'});
-     return await game.setSuggestionStatus(body.id,body.status)?reply(res,200,{ok:true}):reply(res,404,{error:'suggestion_not_found'});
+     if(body?.kind!=='delete'||!isSuggestionId(body.id))return reply(res,400,{error:'invalid_admin_command'});
+     return await game.deleteSuggestion(body.id)?reply(res,200,{ok:true}):reply(res,404,{error:'suggestion_not_found'});
     }
     if(path==='/api/admin/world'){
      if(body?.kind==='broadcast'){

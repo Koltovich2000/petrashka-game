@@ -5,6 +5,7 @@ import {dailyDay,dailyEnd,dailyStart} from './dailyClock';
 import {dogFoodPrice,dogHungerLimit} from './dogSchedule';
 import {remainingFloorCoins} from './floorCoin';
 import type {Game} from './game';
+import {addMoney,isMoneyAmount} from './money';
 
 export {dailyDay,dailyEnd,dailyStart,nextDailyReset} from './dailyClock';
 
@@ -82,7 +83,7 @@ function hasRequiredProgress(id:TaskId,game:Game){
 }
 
 function taskPicker(day:number,game:Game,now:number){
- const availableMoney=(game.dailyRewards??[]).reduce((sum,{id})=>sum+(tasks[id]?.reward??0),game.economy.balance);
+ const availableMoney=(game.dailyRewards??[]).reduce((sum,{id})=>addMoney(sum,tasks[id]?.reward??0),game.economy.balance);
  const remaining=dailyEnd(day)-now;
  const coins=remainingFloorCoins(game,now,dailyEnd(day));
  const action=game.roomAction;
@@ -276,7 +277,7 @@ export function recordDailyStats(game:Game,at:number,state=game){
 export function claimDailyReward(game:Game,day:number,id:TaskId){
  const pending=game.dailyRewards;
  if(!Object.hasOwn(tasks,id)||!pending?.some(reward=>reward.day===day&&reward.id===id))return game;
- const balance=game.economy.balance+tasks[id].reward;
- if(!Number.isSafeInteger(balance))return game;
+ const balance=addMoney(game.economy.balance,tasks[id].reward);
+ if(!isMoneyAmount(balance))return game;
  return {...game,dailyRewards:pending.filter(reward=>reward.day!==day||reward.id!==id),economy:{...game.economy,balance}};
 }

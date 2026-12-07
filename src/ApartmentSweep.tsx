@@ -34,7 +34,7 @@ export function ApartmentSweeper({outfit,wetness,hygiene,frame,geometry,paused}:
  const spot=geometry&&placeFloorClutter(frame.location,geometry,frame.x,frame.depth,Math.min(geometry.width*.08,28),7);
  return <div className="apartment-sweeper" data-paused={paused||undefined} data-facing-left={(spot?.x??frame.x)>63||undefined} aria-hidden="true"
   style={{left:`${spot?.x??frame.x}%`,top:spot?`${spot.y}%`:undefined}}>
-  <PixelAvatar outfit={outfit} wetness={wetness} hygiene={hygiene} pose={frame.done?'idle':'mopping'} runnyNose/>
+  <PixelAvatar outfit={outfit} wetness={wetness} hygiene={hygiene} pose={frame.done?'idle':'mopping'}/>
  </div>;
 }
 

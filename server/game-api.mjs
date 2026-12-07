@@ -16,6 +16,7 @@ import {hospitalCheckoutActive,hospitalPayments} from './hospital-payments.mjs';
 import {hospitalAdsConfig,hospitalAdsStatus,startHospitalAd,cancelHospitalAd,matchesRewardSecret,recordHospitalAd} from './hospital-ads.mjs';
 import {createNotifications} from './notifications.mjs';
 import {isSuggestionId,parseSuggestionText} from '../src/suggestions.ts';
+import {addMoney,isMoneyAmount} from '../src/money.ts';
 
 function history(before,after,at,method='rubles'){
  const h=after.hospital,prev=before.hospital;
@@ -154,7 +155,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
   },
   async journal(page){return (await getStore()).journal(page);},
   async suggestions(page,status){return (await getStore()).suggestions(page,status);},
-  async setSuggestionStatus(id,status){return (await getStore()).setSuggestionStatus(id,status);},
+  async deleteSuggestion(id){return (await getStore()).deleteSuggestion(id);},
   async statLimits(){return (await getStore()).statLimits();},
   async adjustPlayers(adminId,id,request){
    const store=await getStore();
@@ -178,8 +179,8 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     const settled=settleGame(previous,gameAt,pauses,at);
     const next={...settled,economy:{...settled.economy}};
     if(request.kind==='credit'){
-     const balance=next.economy.balance+request.amount;
-     if(!Number.isSafeInteger(balance))throw conflict('balance_limit');
+     const balance=addMoney(next.economy.balance,request.amount);
+     if(!isMoneyAmount(balance))throw conflict('balance_limit');
      next.economy.balance=balance;
     }else{
      for(const [field,value] of Object.entries(request.values)){

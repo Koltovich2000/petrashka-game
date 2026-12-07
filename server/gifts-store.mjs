@@ -70,17 +70,17 @@ function openSqlite(path) {
    id TEXT PRIMARY KEY, sender_id TEXT NOT NULL, sender_name TEXT NOT NULL,
    anonymous INTEGER NOT NULL CHECK(anonymous IN (0, 1)),
    wish TEXT NOT NULL DEFAULT '',
-   removed INTEGER NOT NULL DEFAULT 0, stand_position BIGINT,
+   removed INTEGER NOT NULL DEFAULT 0, stand_position BIGINT, stand_since BIGINT,
    gift_id TEXT NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL,
    price INTEGER NOT NULL CHECK(price > 0), currency TEXT NOT NULL CHECK(currency = 'XTR'),
    created_at INTEGER NOT NULL, paid_at INTEGER, paid_order INTEGER UNIQUE,
    status TEXT NOT NULL CHECK(status IN ('pending', 'checkout', 'paid', 'refunded')),
    checkout_id TEXT UNIQUE, charge_id TEXT UNIQUE
   );
-  CREATE INDEX IF NOT EXISTS gift_ranking ON gifts(price DESC, paid_at ASC, paid_order ASC) WHERE status = 'paid';
+  CREATE INDEX IF NOT EXISTS gift_ranking ON gifts(price DESC, paid_at DESC, paid_order DESC) WHERE status = 'paid';
   `);
   const columns = db.prepare('PRAGMA table_info(gifts)').all();
-  for (const [column,definition] of Object.entries({wish:"TEXT NOT NULL DEFAULT ''",removed:'INTEGER NOT NULL DEFAULT 0',stand_position:'BIGINT'})) {
+  for (const [column,definition] of Object.entries({wish:"TEXT NOT NULL DEFAULT ''",removed:'INTEGER NOT NULL DEFAULT 0',stand_position:'BIGINT',stand_since:'BIGINT'})) {
    if (!columns.some(field => field.name === column)) db.exec(`ALTER TABLE gifts ADD COLUMN ${column} ${definition}`);
   }
   db.exec('COMMIT');
@@ -117,18 +117,24 @@ export async function createGiftStore(path, databaseUrl) {
  `);
  const visible = "status = 'paid' AND removed = 0";
  const publishedGift = db.prepare(`SELECT id, name, sender_id, sender_name, anonymous FROM ${table} WHERE id = ? AND ${visible}`);
- const byPrice = 'price DESC, paid_at ASC, paid_order ASC';
+ const byPrice = 'price DESC, paid_at DESC, paid_order DESC';
  const byStand = 'sort_slot, stand_position, paid_order';
+ const greater = databaseUrl ? 'GREATEST' : 'MAX';
  const rank = `
   ranked AS (
-   SELECT id, name, icon, price, currency, paid_at, paid_order, wish, anonymous, stand_position,
+   SELECT id, name, icon, price, currency, paid_at, paid_order, wish, anonymous, stand_position, stand_since,
     CASE WHEN anonymous = 1 THEN 'Аноним' ELSE sender_name END AS sender,
     ROW_NUMBER() OVER(ORDER BY ${byPrice}) AS price_rank,
     ROW_NUMBER() OVER(PARTITION BY (stand_position IS NULL) ORDER BY stand_position, ${byPrice}) AS group_position
    FROM ${table} WHERE ${visible}
   ), stand AS (
-   SELECT *, CASE WHEN stand_position IS NULL THEN group_position * 2
-                 ELSE (stand_position - group_position) * 2 + 1 END AS sort_slot FROM ranked
+   SELECT gift.*, CASE WHEN gift.stand_position IS NULL THEN gift.group_position * 2
+    ELSE ${greater}(gift.stand_position - gift.group_position, COALESCE((
+     SELECT MAX(newer.group_position) FROM ranked AS newer
+     WHERE newer.stand_position IS NULL AND newer.paid_order > COALESCE(gift.stand_since, gift.paid_order)
+       AND newer.price_rank < gift.price_rank
+    ), 0)) * 2 + 1 END AS sort_slot
+   FROM ranked AS gift
   )`;
  const list = db.prepare(`
   WITH totals AS (
@@ -144,12 +150,12 @@ export async function createGiftStore(path, databaseUrl) {
   )
   SELECT * FROM selected_page LEFT JOIN page_gifts ON TRUE
   ORDER BY ${byStand}
- `.replace('MAX_PAGES', (databaseUrl ? 'GREATEST' : 'MAX') + `(1, (total + ${pageSize - 1}) / ${pageSize})`)
+ `.replace('MAX_PAGES', greater + `(1, (total + ${pageSize - 1}) / ${pageSize})`)
   .replace('MIN_PAGE', (databaseUrl ? 'LEAST' : 'MIN') + '(CAST(? AS BIGINT), pages)'));
  const edit = db.prepare(`UPDATE ${table} SET anonymous=COALESCE(?,anonymous),wish=COALESCE(?,wish) WHERE id=? AND ${visible}`);
- const remove = db.prepare(`UPDATE ${table} SET removed=1,stand_position=NULL WHERE id=? AND ${visible}`);
- const reset = db.prepare(`UPDATE ${table} SET stand_position=NULL WHERE id=? AND ${visible}`);
- // Pinned positions occupy slots. Unpinned gifts continue to fill the other slots by price.
+ const remove = db.prepare(`UPDATE ${table} SET removed=1,stand_position=NULL,stand_since=NULL WHERE id=? AND ${visible}`);
+ const reset = db.prepare(`UPDATE ${table} SET stand_position=NULL,stand_since=NULL WHERE id=? AND ${visible}`);
+ // A manual move places gifts among the current entries. Better gifts paid later can pass them.
  const moveSql = `WITH ${rank}, slots AS (
    SELECT id,stand_position,ROW_NUMBER() OVER(ORDER BY ${byStand}) AS slot FROM stand
   ), move AS (
@@ -163,7 +169,8 @@ export async function createGiftStore(path, databaseUrl) {
      ELSE slot END AS position
    FROM slots CROSS JOIN move WHERE slots.id=move.id OR stand_position IS NOT NULL
   )
-  UPDATE ${table} SET stand_position=(SELECT position FROM positions WHERE positions.id=${table}.id)
+  UPDATE ${table} SET stand_position=(SELECT position FROM positions WHERE positions.id=${table}.id),
+    stand_since=(SELECT MAX(paid_order) FROM ranked)
   WHERE id IN (SELECT id FROM positions)`;
  const move = databaseUrl ? (...args)=>db.reorder(moveSql,...args) : (...args)=>db.prepare(moveSql).run(...args);
  const matches = (row, payer, price, currency) => row?.sender_id === payer && row.price === price && row.currency === currency;

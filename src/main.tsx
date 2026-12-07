@@ -39,10 +39,14 @@ import type {RoadRankingLoader} from './RoadRanking';
 import {HospitalScreen} from './HospitalScreen';
 import {defaultCharacterName,parseCharacterName} from './characterName';
 import {floorCoinReward} from './floorCoin';
+import {FloorCoinFlight,type FloorCoinFlightPath} from './RoomFloorCoin';
+import {addMoney} from './money';
+import {ownsPig,type JobId} from './work';
 const Shop=lazy(()=>import('./Shop').then(m=>({default:m.Shop})));
 const Wardrobe=lazy(()=>import('./WardrobeScreen').then(m=>({default:m.Wardrobe})));
 const RangeScreen=lazy(()=>import('./RangeScreen').then(m=>({default:m.RangeScreen})));
 const GiftsScreen=lazy(()=>import('./GiftsScreen').then(m=>({default:m.GiftsScreen})));
+const WorkScreen=lazy(()=>import('./WorkScreen').then(m=>({default:m.WorkScreen})));
 const AdminPanel=lazy(()=>import('./AdminPanel').then(m=>({default:m.AdminPanel})));
 const AdminDashboard=lazy(()=>import('./AdminDashboard').then(m=>({default:m.AdminDashboard})));
 const loadComputerArcade=()=>import('./ComputerArcade');
@@ -110,11 +114,18 @@ function App({profile}: {profile?:TelegramProfile}){
  const [activityNotice,setActivityNotice]=useState<{x:number;y:number;text:string;id:number}|null>(null);
  const noticeId=useRef(0);
  const activityBusy=Boolean(game.roomAction||game.restUntil!==null||game.sleepUntil!==null);
+ function showActivityNotice(text:string,event:MouseEvent,target=event.currentTarget){
+  const box=target.getBoundingClientRect();
+  const x=event.detail?event.clientX:box.left+box.width/2;
+  const y=event.detail?event.clientY:box.top+box.height/2;
+  const margin=Math.min(145,window.innerWidth/2);
+  setActivityNotice({x:Math.min(window.innerWidth-margin,Math.max(margin,x)),y:Math.max(8,y),text,id:++noticeId.current});
+ }
  function noticeOnClick(event:MouseEvent<HTMLDivElement>){
   const current=ref.current;
   if(current.health===0||homeTour)return;
   const target=event.target as Element;
-  if(help||screen==='range'||screen==='gifts'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin,.apartment-roach'))return;
+  if(help||screen==='range'||screen==='gifts'||screen==='work'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin,.apartment-roach,.secret-pig-belly'))return;
   const kind=current.roomAction?.kind;
   if(kind==='ball')return;
   if(kind==='bath'){event.preventDefault();event.stopPropagation();return;}
@@ -123,26 +134,49 @@ function App({profile}: {profile?:TelegramProfile}){
    current.sleepUntil!==null?'Ваш персонаж спит':'';
   if(!text)return;
   if(kind==='toilet'){event.preventDefault();event.stopPropagation();}
-  const box=target.getBoundingClientRect();
-  const x=event.detail?event.clientX:box.left+box.width/2;
-  const y=event.detail?event.clientY:box.top+box.height/2;
+  const y=event.detail?event.clientY:target.getBoundingClientRect().top+target.getBoundingClientRect().height/2;
   const locationNav=target.closest('.photo-room')?.querySelector('.locations')?.getBoundingClientRect();
   if(locationNav&&y>=locationNav.top-48)return;
-  const margin=Math.min(145,window.innerWidth/2);
-  setActivityNotice({x:Math.min(window.innerWidth-margin,Math.max(margin,x)),y:Math.max(8,y),text,id:++noticeId.current});
+  showActivityNotice(text,event,target);
  }
  const [eatenFood,setEatenFood]=useState<FoodId|null>(null);
  const [gain,setGain]=useState(''); const [effect,setEffect]=useState(''); const [toast,setToast]=useState(''); const effectTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const walletRef=useRef<HTMLDivElement>(null);
  const collectingCoin=useRef(false);
- async function collectCoin(id:number){
+ const [coinPickup,setCoinPickup]=useState<{id:number;flight?:FloorCoinFlightPath}>();
+ const finishCoinPickup=useCallback(()=>{
+  if(!collectingCoin.current)return;
+  collectingCoin.current=false;
+  setCoinPickup(undefined);
+  haptic();
+  setToast(`Монетка найдена! +${rubles(floorCoinReward)}`);
+ },[]);
+ useEffect(()=>{
+  if(!coinPickup?.flight)return;
+  const timer=window.setTimeout(finishCoinPickup,900);
+  return()=>window.clearTimeout(timer);
+ },[coinPickup?.flight,finishCoinPickup]);
+ const walletBalance=coinPickup&&game.floorCoinClaim===coinPickup.id
+  ?Math.max(0,addMoney(game.economy.balance,-floorCoinReward)):game.economy.balance;
+ async function collectCoin(id:number,from:FloorCoinFlightPath['from']){
   if(collectingCoin.current)return;
   collectingCoin.current=true;
+  setCoinPickup({id});
+  playRoomSound('floor-coin');
+  let credited=false;
   try{
    const update=await send({kind:'collectFloorCoin',id});
-   if(update?.state.floorCoinClaim===id&&update.before.floorCoinClaim!==id){
-    haptic();setToast(`Монетка найдена! +${rubles(floorCoinReward)}`);
+   credited=update?.state.floorCoinClaim===id&&update.before.floorCoinClaim!==id;
+   if(!credited)return;
+   const wallet=walletRef.current?.getBoundingClientRect();
+   if(!wallet||document.hidden){finishCoinPickup();return;}
+   setCoinPickup({id,flight:{from,to:{x:wallet.x+wallet.width/2,y:wallet.y+wallet.height/2}}});
+  }finally{
+   if(!credited){
+    collectingCoin.current=false;
+    setCoinPickup(undefined);
    }
-  }finally{collectingCoin.current=false;}
+  }
  }
  async function startApartmentCleaning(day:number){
   const update=await send({kind:'cleanApartment',day});
@@ -216,9 +250,13 @@ function App({profile}: {profile?:TelegramProfile}){
   clearTimeout(effectTimer.current);effectTimer.current=setTimeout(()=>{setEffect('');setGain('');setEatenFood(null);},2400);
   setToast({feed:'Петрашка поел! 🍔',pet:'Петрашка чувствует твою любовь! 💜',sleep:'Сладких снов, Петрашка! 🌙',heal:'Петрашке стало лучше! 💚',wash:'Чистый и свежий! 🫧',play:'Вот это поиграли! ⚽'}[action]);
  }
- async function roomActivity(kind:ActivityKind,dogMessAt?:number){
+ async function roomActivity(kind:ActivityKind,dogMessAt?:number,event?:MouseEvent<HTMLButtonElement>){
   const reason=activityReason(ref.current,kind,locationRef.current,dogMessAt);
-  if(reason){setToast(reason);return;}
+  if(reason){
+   if(event)showActivityNotice(reason,event);
+   else setToast(reason);
+   return;
+  }
   getSoundContext();
   if(kind==='computer')void loadComputerArcade().catch(()=>{});
   const update=await send({kind:'activity',activity:kind,dogMessAt});
@@ -291,8 +329,9 @@ function App({profile}: {profile?:TelegramProfile}){
  }
  function openTab(tab:GameTab){
   if(computerSession||apartmentCleaning||onboarding&&(world?.paused||inCareTutorial||tab!==tourSection))return;
+  if(tab!==screen)setActivityNotice(null);
   setScreen(tab);
-  showTourDialog(tab);
+  if(tab!=='work')showTourDialog(tab);
  }
  function openNotebook(){
   if(onboarding&&(world?.paused||tourSection!=='tasks'))return;
@@ -316,9 +355,12 @@ function App({profile}: {profile?:TelegramProfile}){
  const announcements=world&&playerId&&<WorldNotice world={world} playerId={playerId} onPollOpenChange={setPollOpen}
   suspended={renameOpen||adminOpen||(!world.paused&&onboarding)} onReadMessage={async id=>Boolean(await send({kind:'readMessage',id}))} onVote={async(pollId,choice)=>Boolean(await send({kind:'vote',pollId,choice}))}/>;
  const dashboard=profile?.isAdmin&&<Suspense fallback={null}><AdminDashboard token={profile.gameToken} onOpenChange={setAdminOpen}/></Suspense>;
- const navigation=<BottomNav current={screen}
-  disabled={tab=>Boolean(computerSession||apartmentCleaning||game.hospital||!game.introCompleted||needsCharacterName)||onboarding&&Boolean(world?.paused||tab!==tourSection)}
-  onSelect={openTab}/>;
+ const tabDisabled=(tab:GameTab)=>Boolean(computerSession||apartmentCleaning||game.hospital||!game.introCompleted||needsCharacterName)||onboarding&&Boolean(world?.paused||tab!==tourSection);
+ const navigation=<BottomNav current={screen} disabled={tabDisabled} onSelect={openTab}/>;
+ async function strokePig(){
+  const result=await send({kind:'pigStroke'});
+  return Boolean(result&&result.state.work?.pigStrokes!==result.before.work?.pigStrokes&&!result.state.work?.pigStrokePending);
+ }
  if(!game.introCompleted||needsCharacterName)return <div className="pastel-entry pastel-ui modern">{announcements}
   <div inert={world?.paused&&!needsCharacterName}>
    <Intro index={needsCharacterName?LAST_INTRO_SCENE:game.introScene??0}
@@ -346,8 +388,9 @@ function App({profile}: {profile?:TelegramProfile}){
   className={arcadeSession?'arcade-shell pastel-ui':`game-shell modern pastel-ui${activityBusy?' activity-busy':''}`}
   data-active-screen={screen}
   data-guided={!arcadeSession&&guideActive&&!openTourDialog||undefined} onClickCapture={arcadeSession?undefined:noticeOnClick}>
+ {coinPickup?.flight&&<FloorCoinFlight path={coinPickup.flight} onArrival={finishCoinPickup}/>}
  {!arcadeSession&&<>
- {activityBusy&&activityNotice&&<div key={activityNotice.id} className="activity-notice" role="status"
+ {activityNotice&&<div key={activityNotice.id} className="activity-notice" role="status"
   data-below={activityNotice.y<100} style={{left:activityNotice.x,top:activityNotice.y}}
   onAnimationEnd={()=>setActivityNotice(notice=>notice?.id===activityNotice.id?null:notice)}>{activityNotice.text}</div>}
  {screen!=='room'&&adminControls}
@@ -355,7 +398,7 @@ function App({profile}: {profile?:TelegramProfile}){
   suspended={Boolean(world?.paused||pollOpen||world?.message||adminOpen||renameOpen||help||onboarding)}/>
  </>}
  <div className={arcadeSession?'arcade-announcements':'game-header'}>
-  {!arcadeSession&&<PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={game.economy.balance} wetness={wetness} onHelp={()=>setHelp(true)} onRename={!onboarding?()=>{clearNameError();setRenameOpen(true);}:undefined}/>}
+  {!arcadeSession&&<PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={walletBalance} walletRef={walletRef} wetness={wetness} onHelp={()=>setHelp(true)} onGifts={()=>openTab('gifts')} giftsDisabled={tabDisabled('gifts')} giftsActive={screen==='gifts'}/>}
   {announcements}
  </div>
  {arcadeSession?<Suspense fallback={<p role="status">Загружаем игру…</p>}><ComputerArcade key={arcadeSession.id} session={arcadeSession} playerId={playerId}
@@ -376,7 +419,7 @@ function App({profile}: {profile?:TelegramProfile}){
  <div className="game-pages" inert={world?.paused}>{tabs.map(tab=><main key={tab.id} hidden={screen!==tab.id} className="app game-page" data-screen={tab.id}><Suspense fallback={<p role="status">Загружаем…</p>}>
   {tab.id==='room'&&<>
    <HomeScreen onComputerReady={setArcadeSessionId} speaker={speaker} onTasks={openNotebook} location={location} onLocationChange={changeLocation} onCollectCoin={collectCoin}
-    onSquashRoach={squashApartmentRoach} onCleanApartment={startApartmentCleaning} paused={Boolean(world?.paused)}
+    onSquashRoach={squashApartmentRoach} onCleanApartment={startApartmentCleaning} onPigStroke={strokePig} paused={Boolean(world?.paused)}
     ceilingLights={ceilingLights} onCeilingLightChange={(room,on)=>setCeilingLights(lights=>({...lights,[room]:on}))}
     active={screen==='room'} wallTime={serverNow()} game={game} outfit={closet.outfit} effect={effect} gain={gain} eatenFood={eatenFood} motionBusy={motionBusy} interact={interact} setMotionBusy={setMotionBusy} onWake={()=>void send({kind:'wake'})} onActivity={roomActivity} onCancelActivity={cancelCurrentActivity} onWashStroke={washStroke} onBallReturn={ballReturned} onFeedDog={()=>void send({kind:'feedDog'})}
     guideRoot={guideActive&&!openTourDialog&&(inCareTutorial||homeTour)?shell:undefined}
@@ -391,6 +434,9 @@ function App({profile}: {profile?:TelegramProfile}){
    onBuyDogFood={()=>void send({kind:'buyDogFood'})} onBuy={async id=>Boolean((await send({kind:'buyFurniture',id}))?.state.furniture[id])}/>}
   {tab.id==='range'&&screen==='range'&&<RangeScreen outfit={closet.outfit} wetness={wetness} onHairPaint={waterPaint.paintHair} onSurfacePaint={waterPaint.paintSurface} onSprayEnd={waterPaint.flush} sprayBlocked={Boolean(world?.paused||world?.message||adminOpen||renameOpen||help)}/>}
   {tab.id==='gifts'&&(screen==='gifts'||visited.has('gifts'))&&<GiftsScreen active={screen==='gifts'}/>}
+  {tab.id==='work'&&screen==='work'&&<WorkScreen game={game} level={level} active={screen==='work'&&Boolean(!world?.paused)&&!onboarding}
+   onPigStroke={strokePig} onBuyPig={async()=>ownsPig((await send({kind:'buyPig'}))?.state.work)}
+   onJob={async(id:JobId)=>{const result=await send({kind:'workJob',id});return Boolean(result&&result.state.work?.[id==='courier'?'courierDay':'gardenerDay']!==result.before.work?.[id==='courier'?'courierDay':'gardenerDay']);}}/>}
  </Suspense></main>)}</div>
  <TadsBanner enabled={Boolean(profile)&&!onboarding}/>
  {guideActive&&tourSection&&!homeTour&&!openTourDialog&&<TutorialSpotlight root={shell} step={sectionGuide(tourSection)}/>}
@@ -400,6 +446,7 @@ function App({profile}: {profile?:TelegramProfile}){
  {help&&<SoundSettings settings={audioSettings} gameToken={gameToken} location={location}
   onChange={(channel,value)=>{getSoundContext();changeVolume(channel,value);}}
   onSave={()=>{saveVolume();setHelp(false);}} onClose={()=>setHelp(false)}
+  onRename={!onboarding?()=>{setHelp(false);clearNameError();setRenameOpen(true);}:undefined}
   notifications={profile&&notifications&&<NotificationSettings status={notifications} onChange={changeNotifications}/>}/>}
  {navigation}
  </>}</div></WaterPaintContext.Provider>;

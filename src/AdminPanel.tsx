@@ -1,4 +1,4 @@
-import {displayMoney,storedMoney,moneyScale} from './money';
+import {displayMoney,storedMoney} from './money';
 import {useRef,useState,type FormEvent} from 'react';
 import {advance,statLimit,type Game,type Stat} from './game';
 import type {AdminValues} from './gameCommands';
@@ -37,7 +37,7 @@ export function AdminPanel({game,local,error,onSet,onChange}:{
  function input(key:Field,label:string,value:number,max:number){
   return <label key={key}>{label}
    <input type="number" inputMode="numeric" value={draft[key]??Math.floor(key==='balance'?displayMoney(value):value)} required
-    min={0} max={key==='balance'?Math.floor(max/moneyScale)*moneyScale:max} step={key==='balance'?moneyScale:1} onChange={e=>setDraft({...draft,[key]:e.currentTarget.value})}/>
+    min={0} max={max} step={1} onChange={e=>setDraft({...draft,[key]:e.currentTarget.value})}/>
   </label>;
  }
 
