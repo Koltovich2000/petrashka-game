@@ -40,7 +40,7 @@ import {defaultCharacterName,parseCharacterName} from './characterName';
 import {floorCoinReward} from './floorCoin';
 import {FloorCoinFlight,type FloorCoinFlightPath} from './RoomFloorCoin';
 import {addMoney} from './money';
-import {ownsPig,type JobId} from './work';
+import {ownsPig,pigRestUntil,type JobId} from './work';
 import {giftSpotlightPrefix} from './world';
 const Shop=lazy(()=>import('./Shop').then(m=>({default:m.Shop})));
 const Wardrobe=lazy(()=>import('./WardrobeScreen').then(m=>({default:m.Wardrobe})));
@@ -77,6 +77,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const [ceilingLights,setCeilingLights]=useState<Partial<Record<Location,boolean>>>({});
  function changeLocation(next:Location){
   setActivityError(null);
+  setPigNotice(0);
   locationRef.current=next;
   setLocation(next);
   try{localStorage.setItem(locationKey,next);}catch{/* The current scene is still available. */}
@@ -116,6 +117,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const [motionBusy,setMotionBusy]=useState(false);
  const [activityNotice,setActivityNotice]=useState<{x:number;y:number;text:string;id:number}|null>(null);
  const [activityError,setActivityError]=useState<{text:string;id:number}|null>(null);
+ const [pigNotice,setPigNotice]=useState(0);
  const noticeId=useRef(0);
  const activityBusy=Boolean(game.roomAction||game.restUntil!==null||game.sleepUntil!==null);
  function showActivityNotice(text:string,event:MouseEvent,target=event.currentTarget){
@@ -335,7 +337,7 @@ function App({profile}: {profile?:TelegramProfile}){
  }
  function openTab(tab:GameTab){
   if(computerSession||apartmentCleaning||onboarding&&(world?.paused||inCareTutorial||tab!==tourSection))return;
-  if(tab!==screen){setActivityNotice(null);setActivityError(null);}
+  if(tab!==screen){setActivityNotice(null);setActivityError(null);setPigNotice(0);}
   setScreen(tab);
   if(tab!=='work')showTourDialog(tab);
  }
@@ -372,7 +374,13 @@ function App({profile}: {profile?:TelegramProfile}){
  const tabDisabled=(tab:GameTab)=>Boolean(computerSession||apartmentCleaning||game.hospital||!game.introCompleted||needsCharacterName)||onboarding&&Boolean(world?.paused||tab!==tourSection);
  const navigation=<BottomNav current={screen} disabled={tabDisabled} onSelect={openTab}/>;
  async function strokePig(){
+  if(pigRestUntil(ref.current.work)>serverNow()){
+   setPigNotice(notice=>notice+1);
+   return false;
+  }
   const result=await send({kind:'pigStroke'});
+  if(result&&pigRestUntil(result.state.work)>serverNow()&&pigRestUntil(result.before.work)!==pigRestUntil(result.state.work))
+   setPigNotice(notice=>notice+1);
   return Boolean(result&&result.state.work?.pigStrokes!==result.before.work?.pigStrokes&&!result.state.work?.pigStrokePending);
  }
  if(!game.introCompleted||needsCharacterName)return <div className="pastel-entry pastel-ui modern">{announcements}
@@ -405,6 +413,8 @@ function App({profile}: {profile?:TelegramProfile}){
   data-guided={!arcadeSession&&guideActive&&!openTourDialog||undefined} onClickCapture={arcadeSession?undefined:noticeOnClick}>
  {coinPickup?.flight&&<FloorCoinFlight path={coinPickup.flight} onArrival={finishCoinPickup}/>}
  <ErrorNotice message={error} fallback/>
+ {pigNotice>0&&(screen==='work'||screen==='room'&&location==='room')&&pigRestUntil(game.work)>serverNow()&&
+  <ErrorNotice key={`pig-${pigNotice}`} message="Свинка устала. Попробуй позже."/>}
  {!arcadeSession&&<>
  <ErrorNotice key={activityError?.id} message={activityError?.text}/>
  {screen==='room'&&location==='hall'&&<ErrorNotice message={speaker.error}/>}

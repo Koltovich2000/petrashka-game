@@ -7,6 +7,7 @@ const moscowOffset=3*60*60_000;
 const dayMs=24*60*60_000;
 export const pigPay=storedMoney(1);
 export const pigPrice=storedMoney(500);
+const pigEarningsLimit=1500;
 const pigStrokeInterval=200;
 const pigStrokeBurst=6;
 
@@ -16,7 +17,8 @@ export const jobs={
  gardener:{name:'Садовник',description:'Приведи в порядок городской сад.',pay:150,icon:'🌿'},
 } as const;
 
-export type WorkProgress={pigOwned?:true;pigStrokes:number;pigStrokePending?:boolean;pigNextStrokeAt?:number;courierDay:number;gardenerDay:number};
+export type WorkProgress={pigOwned?:true;pigStrokes:number;pigStrokePending?:boolean;pigNextStrokeAt?:number;
+ pigEarnings?:{rubles:number;resetsAt:number};courierDay:number;gardenerDay:number};
 export const freshWork=():WorkProgress=>({pigStrokes:0,courierDay:-1,gardenerDay:-1});
 
 export function ownsPig(work:Partial<WorkProgress>|undefined){
@@ -37,6 +39,9 @@ export function parseWork(value:unknown):WorkProgress{
  if(typeof source.pigStrokePending==='boolean')progress.pigStrokePending=source.pigStrokePending;
  if(typeof source.pigNextStrokeAt==='number'&&Number.isSafeInteger(source.pigNextStrokeAt)&&source.pigNextStrokeAt>0)
   progress.pigNextStrokeAt=source.pigNextStrokeAt;
+ const earnings=source.pigEarnings;
+ if(earnings&&Number.isSafeInteger(earnings.rubles)&&earnings.rubles>0&&earnings.rubles<=pigEarningsLimit&&
+  Number.isSafeInteger(earnings.resetsAt)&&earnings.resetsAt>0)progress.pigEarnings={rubles:earnings.rubles,resetsAt:earnings.resetsAt};
  return progress;
 }
 
@@ -60,10 +65,15 @@ export function canStrokePig(game:Game){
  return canEarnMoney(game)&&ownsPig(game.work);
 }
 
+export function pigRestUntil(work:WorkProgress|undefined){
+ return work?.pigEarnings?.rubles===pigEarningsLimit?work.pigEarnings.resetsAt:0;
+}
+
 export function strokePig(game:Game,now:number):Game{
  if(!canStrokePig(game))return game;
  const work=parseWork(game.work);
  const at=Math.floor(now);
+ if(at<pigRestUntil(work))return game;
  // Requests queued on a slow connection can arrive nearly simultaneously.
  const pigNextStrokeAt=Math.max(at,work.pigNextStrokeAt??0)+pigStrokeInterval;
  if(pigNextStrokeAt>at+pigStrokeBurst*pigStrokeInterval)return game;
@@ -73,6 +83,10 @@ export function strokePig(game:Game,now:number):Game{
  if(nextWork.pigStrokePending)return {...game,work:nextWork};
  const balance=addMoney(game.economy.balance,pigPay);
  if(!isMoneyAmount(balance)||balance<=game.economy.balance)return game;
+ const earnings=work.pigEarnings&&at<work.pigEarnings.resetsAt?work.pigEarnings:undefined;
+ const rubles=(earnings?.rubles??0)+1;
+ // At the cap, give the pig a full day of rest from the last payout.
+ nextWork.pigEarnings={rubles,resetsAt:rubles===pigEarningsLimit?at+dayMs:earnings?.resetsAt??at+dayMs};
  return {...game,work:nextWork,economy:{...game.economy,balance}};
 }
 

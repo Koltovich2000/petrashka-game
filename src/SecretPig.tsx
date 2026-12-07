@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type KeyboardEvent,type PointerEvent} from 'react';
+import {serverNow} from './gameClock';
 import {SecretPigArt} from './SecretPigArt';
 import {playRoomSound,prepareRoomSound} from './roomSoundEffects';
 import {rubles} from './money';
@@ -6,7 +7,7 @@ import {pigPay} from './work';
 import {advancePigGesture,startPigGesture,type PigGesture} from './pigGesture';
 import './secret-pig.css';
 
-export function SecretPig({enabled,onStroke}:{enabled:boolean;onStroke?:()=>Promise<boolean>}){
+export function SecretPig({enabled,restUntil,onStroke}:{enabled:boolean;restUntil:number;onStroke?:()=>Promise<boolean>}){
  const pointer=useRef<{id:number;gesture:PigGesture}|null>(null);
  const keys=useRef<string[]>([]);
  const [paid,setPaid]=useState(0);
@@ -16,11 +17,12 @@ export function SecretPig({enabled,onStroke}:{enabled:boolean;onStroke?:()=>Prom
  },[enabled]);
  async function stroke(){
   if(!enabled||!onStroke)return;
-  playRoomSound('pig-grunt');
+  if(serverNow()>=restUntil)playRoomSound('pig-grunt');
   if(await onStroke())setPaid(count=>count+1);
  }
  function down(event:PointerEvent<HTMLButtonElement>){
   if(!enabled||pointer.current||event.button!==0)return;
+  if(serverNow()<restUntil){void onStroke?.();return;}
   const gesture=startPigGesture(event.clientX,event.clientY,event.currentTarget.getBoundingClientRect());
   if(!gesture)return;
   event.currentTarget.setPointerCapture(event.pointerId);
@@ -30,6 +32,7 @@ export function SecretPig({enabled,onStroke}:{enabled:boolean;onStroke?:()=>Prom
  function move(event:PointerEvent<HTMLButtonElement>){
   const current=pointer.current;
   if(!current||current.id!==event.pointerId)return;
+  if(serverNow()<restUntil){clearPointer(event);return;}
   const {gesture}=current;
   const samples=event.nativeEvent.getCoalescedEvents?.()??[];
   for(const sample of samples){
@@ -60,6 +63,7 @@ export function SecretPig({enabled,onStroke}:{enabled:boolean;onStroke?:()=>Prom
   if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
   event.preventDefault();
   if(event.repeat)return;
+  if(serverNow()<restUntil){keys.current=[];void onStroke?.();return;}
   const sequence=keys.current;
   if(sequence.length&&sequence.at(-1)===event.key)return;
   sequence.push(event.key);
@@ -68,7 +72,7 @@ export function SecretPig({enabled,onStroke}:{enabled:boolean;onStroke?:()=>Prom
    void stroke();
   }
  }
- return <div className="secret-pig" data-rubbing={rubbing&&enabled||undefined} aria-label="Тайный свин">
+ return <div className="secret-pig" data-rubbing={rubbing&&enabled&&serverNow()>=restUntil||undefined} aria-label="Тайный свин">
   <SecretPigArt/>
   {onStroke&&<button type="button" className="secret-pig-belly" disabled={!enabled}
    aria-label="Погладить пузико свина: проведите туда и обратно" title="Проведи по пузику туда и обратно"

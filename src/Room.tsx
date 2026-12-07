@@ -27,7 +27,7 @@ import {HallWindow,RoomWindow} from './RoomWindow';
 import {roomLighting} from './roomLighting';
 import {RoomObjects} from './RoomObjects';
 import {SecretPig} from './SecretPig';
-import {canStrokePig,ownsPig} from './work';
+import {canStrokePig,ownsPig,pigRestUntil} from './work';
 import {RoomObjectOutline,objectBounds} from './RoomObjectOutline';
 import {activities,activityLocation,activityReason,locationLabels,BATH_READY_AT,type ActivityKind,type FurnitureId,type Location} from './activities';
 import {HygieneEffects,PixelPoop,PixelPuddle} from './HygieneEffects';
@@ -470,7 +470,7 @@ export function Room(p:Props){
  {computerAtDesk&&<span className="screen-spark" aria-hidden="true">✦</span>}
  {motion.phase==='dragging'&&<span className="fright" aria-hidden="true">!</span>}
  </div>
- {showPig&&<SecretPig enabled={!p.paused&&canStrokePig(p.game)} onStroke={p.onPigStroke}/>}
+ {showPig&&<SecretPig enabled={!p.paused&&canStrokePig(p.game)} restUntil={pigRestUntil(p.game.work)} onStroke={p.onPigStroke}/>}
  {p.active&&location==='hallway'&&activeAction?.kind==='ball'&&!approaching&&
   <BallScene key={activeAction.id} actor={actor} dogPartner={dogBallPartner} round={activeAction.returns} onReturn={()=>p.onBallReturn(activeAction.id)}/>}
  {!busy&&!p.sleeping&&p.particles.length>0&&<div key={p.effect==='pet'?p.game.cares:p.effect} className={'particles '+p.effect} aria-hidden="true">{p.particles.map((symbol,i)=><span key={i}>{symbol}</span>)}</div>}

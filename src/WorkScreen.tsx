@@ -4,7 +4,7 @@ import {serverNow} from './gameClock';
 import {rubles} from './money';
 import type {Game} from './game';
 import {SecretPig} from './SecretPig';
-import {canBuyPig,canStrokePig,jobs,moscowWorkDay,nextWorkDay,ownsPig,pigPrice,type JobId} from './work';
+import {canBuyPig,canStrokePig,jobs,moscowWorkDay,nextWorkDay,ownsPig,pigPrice,pigRestUntil,type JobId} from './work';
 import './work.css';
 
 function countdown(ms:number){
@@ -50,7 +50,7 @@ export function WorkScreen({game,level,active,onJob,onBuyPig,onPigStroke}:{
   <div className="work-card pig-card">
    <h2>Тайный свин</h2>
    <p>Проведи по пузику свина. За два поглаживания 1 рубль.</p>
-   <SecretPig enabled={active&&canStrokePig(game)} onStroke={pigOwned?onPigStroke:undefined}/>
+   <SecretPig enabled={active&&canStrokePig(game)} restUntil={pigRestUntil(game.work)} onStroke={pigOwned?onPigStroke:undefined}/>
    <button type="button" className="pig-buy-button" disabled={!active||!canBuyPig(game)||pigPurchase==='pending'} onClick={()=>void purchasePig()}>
     {pigOwned?'✓ Куплено':pigPurchase==='pending'?'Покупаем…':`Купить · ${rubles(pigPrice)}`}
    </button>

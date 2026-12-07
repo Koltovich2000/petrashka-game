@@ -3,7 +3,7 @@ import test from 'node:test';
 import {feed,fresh,parseSave} from './game';
 import {FOOD,levelRequirement} from './balance';
 import {displayMoney} from './money';
-import {buyPig,moscowWorkDay,ownsPig,performJob,pigPrice,strokePig} from './work';
+import {buyPig,moscowWorkDay,ownsPig,performJob,pigPrice,pigRestUntil,strokePig} from './work';
 
 const morning=Date.parse('2026-12-05T05:00:00.000Z');
 
@@ -56,6 +56,36 @@ test('other jobs unlock at level four and pay once per Moscow day',()=>{
  assert.equal(performJob(paid,'courier',morning+60_000),paid);
  assert.equal(performJob(paid,'gardener',morning).economy.balance,250);
  assert.equal(performJob(paid,'courier',morning+24*60*60_000).economy.balance,200);
+});
+
+test('the pig pays at most 1500 rubles and rests for 24 hours after reaching the cap',()=>{
+ const start=Date.parse('2026-12-05T20:50:00Z');
+ const day=24*60*60_000;
+ let game=purchasePig();
+ for(let i=0;i<3000;i++)game=strokePig(game,start+i*250);
+ const reachedAt=start+2999*250;
+ const restUntil=reachedAt+day;
+ assert.equal(displayMoney(game.economy.balance),1500);
+ assert.equal(pigRestUntil(game.work),restUntil);
+ assert.equal(strokePig(game,reachedAt+1000),game);
+ const loaded=parseSave(JSON.stringify(game),reachedAt,true);
+ assert.equal(pigRestUntil(loaded.work),restUntil);
+ assert.equal(strokePig(loaded,restUntil-1),loaded);
+ const first=strokePig(loaded,restUntil);
+ const second=strokePig(first,restUntil+250);
+ assert.equal(displayMoney(first.economy.balance),1500);
+ assert.equal(displayMoney(second.economy.balance),1501);
+ assert.deepEqual(second.work?.pigEarnings,{rubles:1,resetsAt:restUntil+250+day});
+});
+
+test('a pig earnings window below the cap starts over after 24 hours',()=>{
+ const day=24*60*60_000;
+ const first=strokePig(purchasePig(),morning);
+ const paid=strokePig(first,morning+250);
+ const next=strokePig(paid,morning+day+250);
+ const paidAgain=strokePig(next,morning+day+500);
+ assert.equal(displayMoney(paidAgain.economy.balance),2);
+ assert.deepEqual(paidAgain.work?.pigEarnings,{rubles:1,resetsAt:morning+2*day+500});
 });
 
 test('a single ruble survives spending and reloading an existing save',()=>{
