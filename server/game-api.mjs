@@ -9,7 +9,7 @@ import {openGameStore} from './game-store.mjs';
 import {adminLabels,defaultStatLimits,statKeys} from '../src/adminTypes.ts';
 import {decodeStatLimits} from './world-store.mjs';
 import {playerLevel} from '../src/economy.ts';
-import {gameTime,pollGiftPrefix,pollLimits} from '../src/world.ts';
+import {gameTime,giftSpotlightPrefix,giftSpotlightText,pollGiftPrefix,pollLimits} from '../src/world.ts';
 import {characterNameKey,defaultCharacterName,parseCharacterName} from '../src/characterName.ts';
 import {hospitalQuote} from '../src/hospital.ts';
 import {hospitalCheckoutActive,hospitalPayments} from './hospital-payments.mjs';
@@ -17,6 +17,7 @@ import {hospitalAdsConfig,hospitalAdsStatus,startHospitalAd,cancelHospitalAd,mat
 import {createNotifications} from './notifications.mjs';
 import {isSuggestionId,parseSuggestionText} from '../src/suggestions.ts';
 import {addMoney,isMoneyAmount} from '../src/money.ts';
+import {nextRoadWeek,roadWeekStart,roadWeeklyPrizePrefix} from '../src/roadWeek.ts';
 
 function history(before,after,at,method='rubles'){
  const h=after.hospital,prev=before.hospital;
@@ -59,6 +60,29 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
  const ads=hospitalAdsConfig(hospitalAdBlockId,hospitalAdRewardSecret);
  const getStore=()=>database??=openGameStore(databasePath,databaseUrl).catch(error=>{database=undefined;throw error;});
  const notifications=createNotifications({getStore,botToken,clock,...notificationOptions});
+ let roadSettlement,roadTimer,closed=false;
+ function settleRoadWeeks(at){
+  const week=roadWeekStart(at);
+  if(roadSettlement?.week>=week)return roadSettlement.done;
+  const done=getStore().then(store=>store.settleRoadWeeks(week)).catch(error=>{
+   if(roadSettlement?.done===done)roadSettlement=undefined;
+   throw error;
+  });
+  roadSettlement={week,done};
+  return done;
+ }
+ async function checkRoadWeek(){
+  let delay;
+  try{
+   const at=clock();
+   await settleRoadWeeks(at);
+   delay=Math.max(1,nextRoadWeek(at)-clock());
+  }catch(error){
+   console.error('Weekly road settlement failed',error.code??error.name);
+   delay=30_000;
+  }
+  if(!closed)roadTimer=setTimeout(checkRoadWeek,delay).unref();
+ }
  async function changeHospitalState(id,apply,method='stars'){
   const store=await getStore();
   const {now:at,pauses}=await store.world.snapshot(clock);
@@ -79,6 +103,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
  });
  const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  return {
+  startWeeklyRoad(){if(botToken)void checkRoadWeek();},
   notifications,
   hospitalPayments:hospitalPayments(changeHospitalState),
   async announceGift({id,name,sender,senderId}){
@@ -113,8 +138,11 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
   },
   async changeWorld(adminId,command){
    const store=await getStore();
-   if(command.kind==='gameMessage'){
-    if(!await store.world.createMessage(adminId,command.id,command.text,clock))throw conflict('broadcast_conflict');
+   if(command.kind==='gameMessage'||command.kind==='giftSpotlight'){
+    const spotlight=command.kind==='giftSpotlight';
+    const id=spotlight?giftSpotlightPrefix+command.id:command.id;
+    const text=spotlight?giftSpotlightText:command.text;
+    if(!await store.world.createMessage(adminId,id,text,clock))throw conflict('broadcast_conflict');
    }
    else if(command.kind==='pause')await store.world.setPause(command.paused,clock);
    else if(command.kind==='removePoll')await store.world.removePoll(command.id,clock);
@@ -232,6 +260,13 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     }
     if(command.kind==='roadRanking'){
      if(!Number.isSafeInteger(command.page)||command.page<1)return json(res,400,{error:'invalid_page'});
+     if(command.period!==undefined&&command.period!=='all'&&command.period!=='week')return json(res,400,{error:'invalid_period'});
+     const now=clock();
+     if(command.period==='week'){
+      await settleRoadWeeks(now);
+      const ranking=await store.roadRanking(id,command.page,roadWeekStart(now));
+      return json(res,200,{...ranking,now,resetsAt:nextRoadWeek(now)});
+     }
      return json(res,200,await store.roadRanking(id,command.page));
     }
     if(command.kind==='notifications'){
@@ -239,8 +274,12 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      await notifications.preference(id,command.enabled);
     }
     if(command.kind==='readMessage'){
-     const messageId=typeof command.id==='string'&&command.id.startsWith(pollGiftPrefix)?command.id.slice(pollGiftPrefix.length):command.id;
-     if(typeof messageId!=='string'||!/^(?:gift:)?[-a-zA-Z0-9]{36}$/.test(messageId))return json(res,400,{error:'invalid_message'});
+     if(typeof command.id!=='string')return json(res,400,{error:'invalid_message'});
+     const prefix=[pollGiftPrefix,giftSpotlightPrefix].find(value=>command.id.startsWith(value));
+     const valid=command.id.startsWith(roadWeeklyPrizePrefix)
+      ? /^\d{1,15}$/.test(command.id.slice(roadWeeklyPrizePrefix.length))
+      : /^(?:gift:)?[-a-zA-Z0-9]{36}$/.test(command.id.slice(prefix?.length??0));
+     if(!valid)return json(res,400,{error:'invalid_message'});
      await store.world.readMessage(id,command.id,clock);
     }
     if(command.kind==='vote'){
@@ -249,6 +288,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
      }
      if(!await store.world.vote(id,command.pollId,command.choice,clock))return json(res,409,{error:'poll_closed'});
     }
+    await settleRoadWeeks(clock());
     const snapshot=await store.world.snapshot(clock,id);
     const {now:at,pauses}=snapshot;
     const gameAt=gameTime(at,pauses);
@@ -302,7 +342,7 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
       ?validatedRoadDistance(command.distance,settled.roomAction?.runStartedAt,state.updated):undefined;
      const roadRecord=distance===undefined?undefined:{distance,at};
      return {state,events,nameKey,roadRecord,details:action?{kind:'edit',changes:changes(fieldsOf(settled),fieldsOf(state))}:undefined};
-    },{activeAt:at,action});
+    },{activeAt:at,action,roadClock:command.kind==='computerFinish'?clock:undefined});
     if(!loggedFirstSave){
      loggedFirstSave=true;
      console.info('Game progress saved: first successful player write since startup');
@@ -322,6 +362,11 @@ export function createGameApi({botToken,admins,databasePath=process.env.GAME_DB_
     return json(res,503,{error:'game_state_unavailable'});
    }
   },
-  async close(){await notifications.stop();await database?.then(store=>store.close()).catch(()=>{});},
+  async close(){
+   closed=true;clearTimeout(roadTimer);
+   await notifications.stop();
+   await roadSettlement?.done.catch(()=>{});
+   await database?.then(store=>store.close()).catch(()=>{});
+  },
  };
 }

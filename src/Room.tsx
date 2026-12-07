@@ -279,8 +279,9 @@ export function Room(p:Props){
  const dumbbellElapsed=dumbbellAction&&dumbbellClock?.id===dumbbellAction.id?dumbbellClock.elapsed:0;
  const dumbbellPhase=dumbbellAction?(dumbbellElapsed<dumbbellApproachMs?'approach':dumbbellElapsed<dumbbellGripAt?'reach':dumbbellElapsed<dumbbellReadyAt?'stand':'lift'):null;
  const holdingDumbbells=dumbbellPhase==='stand'||dumbbellPhase==='lift';
+ const showPig=p.active&&location==='room'&&ownsPig(p.game.work);
  const clutterGeometry=useFloorClutterGeometry(stage,p.active&&(dirtLevel>0||Boolean(sweep)),location,
-  `${Object.keys(p.game.furniture).join(',')}:${Boolean(yogaAction)}:${holdingDumbbells}`);
+  `${Object.keys(p.game.furniture).join(',')}:${Boolean(yogaAction)}:${holdingDumbbells}:${showPig}`);
  const training=Boolean(yogaAction||dumbbellAction);
  useLayoutEffect(()=>{
   if(!dumbbellAction||!p.active)return;
@@ -380,7 +381,6 @@ export function Room(p:Props){
  const lighting=location==='bathroom'?'indoor':roomLighting(p.wallTime);
  const ceilingLamp=location==='bathroom'?'bathroomLamp':location==='hallway'?'hallwayLamp':null;
  const ceilingLightOn=p.ceilingLights[location]??(lighting==='indoor'||lighting==='night');
- const showPig=p.active&&location==='room'&&ownsPig(p.game.work);
  const pigBesideActor=showPig&&!activeAction&&!p.sleeping&&!sceneWalking&&!sweep;
  return <><section ref={stage} className={'room photo-room'+(pigBesideActor?' with-secret-pig':'')+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(computerAtDesk?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')+(sweep?' apartment-sweeping':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={lighting} data-ceiling-light={ceilingLamp?(ceilingLightOn?'on':'off'):undefined} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
  <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={(kind,event)=>p.onActivity(kind,undefined,event)} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>

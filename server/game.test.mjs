@@ -11,6 +11,8 @@ import {availableFloorCoin,nextFloorCoinChange} from '../src/floorCoin.ts';
 import {locationIds} from '../src/activities.ts';
 import {displayMoney} from '../src/money.ts';
 import {pigPrice} from '../src/work.ts';
+import {giftSpotlightPrefix,giftSpotlightText} from '../src/world.ts';
+import {nextRoadWeek,roadWeekStart,roadWeeklyPrizePrefix,roadWeeklyPrizeText} from '../src/roadWeek.ts';
 import {TUTORIAL} from '../src/balance.ts';
 import {maxSuggestionLength} from '../src/suggestions.ts';
 import {applyClothing} from '../src/economy.ts';
@@ -137,6 +139,80 @@ test('road rankings record a completed best, paginate, and include the viewer ou
  const second=(await request({kind:'roadRanking',page:2})).body;
  assert.deepEqual(second.entries.map(row=>row.place),[11,12]);
  assert.deepEqual(second.entries[1],own);
+});
+
+test('the weekly road ranking resets at Moscow noon and rewards only the first player once',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'petrashka-road-weekly-'));
+ const databasePath=join(directory,'game.sqlite');
+ const reset=Date.UTC(2026,11,7,9);
+ let now=reset-60_000;
+ const botToken='weekly-road-test';
+ const config={botToken,admins:new Set(),databasePath,databaseUrl:'',clock:()=>now};
+ let api=createGameApi(config);
+ t.after(async()=>{await api.close();await rm(directory,{recursive:true,force:true});});
+ assert.equal(nextRoadWeek(reset-1),reset);
+ assert.equal(roadWeekStart(reset),reset);
+ const previousWeek=roadWeekStart(now);
+ const store=await openGameStore(databasePath);
+ for(const [id,name] of [['1','Первый'],['2','Второй']]){
+  await store.change(id,()=>({state:{...fresh(now),characterName:name},nameKey:name.toLowerCase(),events:[],
+   ...(id==='2'?{roadRecord:{distance:90,at:now}}:{})}));
+ }
+ await store.close();
+ async function request(id,command){
+  const req={method:'POST',headers:{authorization:'Bearer '+issueGameSession(id,botToken,now),'content-type':'application/json'},
+   iterator:async function*(){yield Buffer.from(JSON.stringify({location:'room',command}));}};
+  const result={};
+  await api.handle(req,{setHeader(){},writeHead(status){result.status=status;},end(body){result.body=JSON.parse(body);}});
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  return result.body;
+ }
+ async function record(player,distance){
+  const {state:{roomAction}}=await request(player,{kind:'activity',activity:'computer'});
+  const {id}=roomAction;
+  const attempt=roomAction.attempt+1;
+  const {state:{roomAction:started}}=await request(player,{kind:'computerStart',id,attempt});
+  assert.equal(started.running,true);
+  now+=2000;
+  await request(player,{kind:'computerFinish',id,attempt,distance});
+ }
+ const weekly={kind:'roadRanking',period:'week',page:1};
+ assert.equal((await request('2',weekly)).own,null);
+ await record('1',12);
+ await record('2',12);
+ now=reset-1;
+ const before=await request('2',weekly);
+ assert.equal(before.resetsAt,reset);
+ assert.deepEqual(before.entries.map(({name,distance})=>[name,distance]),[['Первый',12],['Второй',12]]);
+ assert.equal(before.own.place,2);
+ assert.equal(displayMoney((await request('1',{kind:'sync'})).state.economy.balance),0);
+
+ // Catch up after a restart at the cutoff, even when requests arrive together.
+ await api.close();
+ now=reset;
+ api=createGameApi(config);
+ const [winner,other,newWeek]=await Promise.all([
+  request('1',{kind:'sync'}),request('2',{kind:'sync'}),request('1',weekly),
+ ]);
+ const awardId=roadWeeklyPrizePrefix+previousWeek;
+ assert.deepEqual(winner.world.message,{id:awardId,text:roadWeeklyPrizeText,createdAt:reset});
+ assert.equal(displayMoney(winner.state.economy.balance),1000);
+ assert.equal(displayMoney(other.state.economy.balance),0);
+ assert.equal(other.world.message,undefined);
+ assert.deepEqual(newWeek.entries,[]);
+ const all=await request('1',{kind:'roadRanking',period:'all',page:1});
+ assert.deepEqual(all.entries.map(row=>row.distance),[90,12]);
+ const read=await request('1',{kind:'readMessage',id:awardId});
+ assert.equal(read.world.message,undefined);
+ assert.equal(displayMoney(read.state.economy.balance),1000);
+
+ await record('2',4);
+ assert.equal((await request('2',weekly)).own.distance,4);
+ now=nextRoadWeek(reset);
+ const secondWinner=await request('2',{kind:'sync'});
+ assert.equal(displayMoney(secondWinner.state.economy.balance),1000);
+ assert.equal(secondWinner.world.message.id,roadWeeklyPrizePrefix+reset);
+ assert.equal(displayMoney((await request('1',{kind:'sync'})).state.economy.balance),1000);
 });
 
 test('the game API authenticates players, applies server time, and commits billing and sales once',async t=>{
@@ -822,11 +898,16 @@ test('in-game messages queue for offline players, persist receipts and reject un
  const sync=(player='222',command={kind:'sync'})=>request('/api/game',player,{location:'room',command});
  const first={kind:'gameMessage',id:randomUUID(),text:'Первое\nсообщение'};
  const second={kind:'gameMessage',id:randomUUID(),text:'Второе сообщение'};
+ const spotlight={kind:'giftSpotlight',id:randomUUID()};
+ const spotlightId=giftSpotlightPrefix+spotlight.id;
  assert.equal((await request('/api/admin/world','222',first)).status,403);
  assert.equal((await request('/api/admin/world','111',first)).status,200);
  assert.equal((await request('/api/admin/world','111',first)).status,200);
  assert.equal((await request('/api/admin/world','111',{...first,text:'Другой текст'})).status,409);
  assert.equal((await request('/api/admin/world','111',second)).status,200);
+ assert.equal((await request('/api/admin/world','222',spotlight)).status,403);
+ assert.equal((await request('/api/admin/world','111',spotlight)).status,200);
+ assert.equal((await request('/api/admin/world','111',spotlight)).status,200);
  assert.equal((await sync()).data.world.message.id,first.id);
  server.emit('close');
  server=createAppServer(options);
@@ -834,7 +915,10 @@ test('in-game messages queue for offline players, persist receipts and reject un
  assert.equal((await sync('222',{kind:'readMessage',id:first.id})).data.world.message.id,second.id);
  assert.equal((await sync('222',{kind:'readMessage',id:first.id})).data.world.message.id,second.id);
  assert.equal((await sync('333')).data.world.message.id,first.id);
- assert.equal((await sync('222',{kind:'readMessage',id:second.id})).data.world.message,undefined);
+ const pending=(await sync('222',{kind:'readMessage',id:second.id})).data.world.message;
+ assert.equal(pending.id,spotlightId);
+ assert.equal(pending.text,giftSpotlightText);
+ assert.equal((await sync('222',{kind:'readMessage',id:spotlightId})).data.world.message,undefined);
  server.emit('close');
  server=createAppServer(options);
  assert.equal((await sync()).data.world.message,undefined);

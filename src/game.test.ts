@@ -948,6 +948,17 @@ test('при тесной расстановке грязь сдвигается
  assert.equal(placeFloorClutter('hallway',{...geometry,bottom:170},46,50,24,24),undefined);
 });
 
+test('зоны вокруг Петрашки и напольных предметов остаются открыты для мусора',()=>{
+ const geometry:FloorClutterGeometry={width:400,height:500,bottom:470,obstacles:[],
+  floorItems:[{left:.68,right:.9,top:.79,bottom:.87}]};
+ const behindDumbbells=placeFloorClutter('hall',geometry,80,24,16,12)!;
+ assert.ok(behindDumbbells.y*geometry.height/100+12<.79*geometry.height);
+ const avatar={left:.32,right:.68,top:.32,bottom:.93};
+ const litter=placeFloorClutter('hall',geometry,50,45,20,13,[avatar])!;
+ assert.ok(litter.x*geometry.width/100+20<.32*geometry.width||
+  litter.x*geometry.width/100-20>.68*geometry.width);
+});
+
 test('грязь появляется в московский полдень, растёт до семи и с третьего дня влияет на здоровье',()=>{
  const noon=Date.UTC(2026,11,2,9),hour=3_600_000,day=24*hour;
  const legacy=fresh(noon-1000);

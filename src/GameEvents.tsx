@@ -1,5 +1,5 @@
 import {serverNow as clockNow} from './gameClock';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type RefObject} from 'react';
 import {TUTORIAL} from './balance';
 import {dailyDay,dailyStart,newDaily,nextDailyReset,taskCategories,tasks,type DailyReward,type TaskId} from './dailyTasks';
 import {remainingTime} from './duration';
@@ -8,7 +8,9 @@ import type {Game} from './game';
 import {GameIcon} from './GameIcon';
 import {ActivityIcon} from './ActivityIcon';
 import {PastelIcon} from './PastelIcon';
-import {pollGiftPrefix,type PollState,type WorldState} from './world';
+import {GiftSpotlight} from './GiftSpotlight';
+import {roadWeeklyPrizePrefix} from './roadWeek';
+import {giftSpotlightPrefix,pollGiftPrefix,type PollState,type WorldState} from './world';
 import './game-events.css';
 
 const moscowDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'Europe/Moscow'});
@@ -156,7 +158,8 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
  const dialog=useRef<HTMLDialogElement>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
- const gift=message.id.startsWith('gift:')||message.id.startsWith(pollGiftPrefix);
+ const weeklyPrize=message.id.startsWith(roadWeeklyPrizePrefix);
+ const gift=weeklyPrize||message.id.startsWith('gift:')||message.id.startsWith(pollGiftPrefix);
  useEffect(()=>{
   const node=dialog.current;
   if(!suspended&&!node?.open)node?.showModal();
@@ -174,7 +177,7 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
   onCancel={event=>{event.preventDefault();void dismiss();}}>
   <div className="poll-card">
    <h2 id="game-message-title" className="poll-title">{gift
-    ?<><PastelIcon name="gifts"/>Новый подарок</>
+    ?<><PastelIcon name="gifts"/>{weeklyPrize?'Первое место!':'Новый подарок'}</>
     :<><GameIcon name="megaphone"/>Сообщение<GameIcon name="megaphone"/></>}</h2>
    <button type="button" className="event-close" aria-label="Закрыть сообщение" disabled={busy} onClick={()=>void dismiss()}>×</button>
    <p className="game-message-text" dir="auto">{message.text}</p>
@@ -183,12 +186,18 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
  </dialog>;
 }
 
-export function WorldNotice({world,playerId,suspended,onVote,onReadMessage,onPollOpenChange}:{world:WorldState;playerId:string;suspended:boolean;onVote:Vote;onReadMessage:(id:string)=>Promise<boolean>;onPollOpenChange:(open:boolean)=>void}){
+export function WorldNotice({world,playerId,suspended,onVote,onReadMessage,onPollOpenChange,giftsSpotlight}:{
+ world:WorldState;playerId:string;suspended:boolean;onVote:Vote;onReadMessage:(id:string)=>Promise<boolean>;
+ onPollOpenChange:(open:boolean)=>void;giftsSpotlight?:{target:RefObject<HTMLButtonElement|null>;onOpen:()=>void};
+}){
  const {paused,poll,now,message}=world;
  if(!paused&&!poll&&!message)return null;
+ const isSpotlight=message?.id.startsWith(giftSpotlightPrefix);
+ const spotlight=isSpotlight&&!paused&&!suspended?giftsSpotlight:undefined;
  return <section className="world-events" aria-label="Объявления игры">
   {paused&&<p className="world-paused" role="status">Петрашка поставил на паузу игру</p>}
-  {message&&<MessageNotice key={message.id} message={message} suspended={suspended} onRead={onReadMessage}/>}
-  {poll&&<PollNotice key={poll.id} poll={poll} serverNow={now} playerId={playerId} suspended={suspended||Boolean(message)} onVote={onVote} onOpenChange={onPollOpenChange}/>}
+  {message&&!isSpotlight&&<MessageNotice key={message.id} message={message} suspended={suspended} onRead={onReadMessage}/>}
+  {message&&spotlight&&<GiftSpotlight key={message.id} message={message} target={spotlight.target} onOpen={spotlight.onOpen} onRead={onReadMessage}/>}
+  {poll&&<PollNotice key={poll.id} poll={poll} serverNow={now} playerId={playerId} suspended={suspended||Boolean(message&&!isSpotlight||spotlight)} onVote={onVote} onOpenChange={onPollOpenChange}/>}
  </section>;
 }

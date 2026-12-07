@@ -2,9 +2,9 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {PollResults,useWorldClock} from './GameEvents';
 import {remainingTime} from './duration';
 import {rubles} from './money';
-import {pollGiftAmount,pollLimits,type WorldState} from './world';
+import {giftSpotlightText,pollGiftAmount,pollLimits,type WorldState} from './world';
 
-export type WorldCommand={kind:'gameMessage';id:string;text:string}|{kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll'|'rewardPollVoters';id:string}|{kind:'manualVotes';id:string;counts:number[]};
+export type WorldCommand={kind:'gameMessage';id:string;text:string}|{kind:'giftSpotlight';id:string}|{kind:'broadcast';id:string;text:string}|{kind:'pause';paused:boolean}|{kind:'poll';id:string;question:string;options:string[];minutes:number}|{kind:'removePoll'|'rewardPollVoters';id:string}|{kind:'manualVotes';id:string;counts:number[]};
 function ManualVotes({poll,busy,submit}:{poll:NonNullable<WorldState['poll']>;busy:boolean;submit:(command:WorldCommand)=>Promise<boolean>}){
  const [counts,setCounts]=useState(()=>poll.options.map((_,i)=>String(poll.manualCounts?.[i]??0)));
  const [dirty,setDirty]=useState(false);
@@ -33,6 +33,8 @@ export function AdminWorld({world,busy,submit,refresh}:Props){
  const [gameMessage,setGameMessage]=useState('');
  const [gameMessageSent,setGameMessageSent]=useState(false);
  const gameDraft=useRef<{text:string;id:string}|undefined>(undefined);
+ const [spotlightSent,setSpotlightSent]=useState(false);
+ const spotlightId=useRef<string|undefined>(undefined);
  const [message,setMessage]=useState('');
  const [broadcastSent,setBroadcastSent]=useState(false);
  const broadcastDraft=useRef<{text:string;id:string}|undefined>(undefined);
@@ -60,6 +62,20 @@ export function AdminWorld({world,busy,submit,refresh}:Props){
  }
  if(!world)return <p role="status">Загружаем настройки…</p>;
  return <>
+  <div className="admin-edit">
+   <h3>Подсветка подарков</h3>
+   <p>{giftSpotlightText}</p>
+   <button type="button" disabled={busy} onClick={async()=>{
+    if(busy)return;
+    setSpotlightSent(false);
+    spotlightId.current??=crypto.randomUUID();
+    if(await submit({kind:'giftSpotlight',id:spotlightId.current})){
+     spotlightId.current=undefined;
+     setSpotlightSent(true);
+    }
+   }}>Подсветить подарки всем игрокам</button>
+   {spotlightSent&&<p role="status">Подсветка отправлена игрокам.</p>}
+  </div>
   <form className="admin-edit" onSubmit={async event=>{
    event.preventDefault();
    const text=gameMessage.trim();

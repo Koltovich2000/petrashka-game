@@ -4,6 +4,7 @@ import {GameIcon} from './GameIcon';
 import {PixelAvatar} from './PixelAvatar';
 import {PixelIcon} from './PixelIcon';
 import {RoadRanking,type RoadRankingLoader} from './RoadRanking';
+import {roadWeeklyRule} from './roadWeek';
 import trafficSpriteUrl from './assets/crazy-road-traffic.png';
 import flattenedSpriteUrl from './assets/crazy-road-flattened.png';
 import {crossingY,hopRoad,newRoad,roadHeight,roadHopTime,roadVehicles,roadWidth,stepRoad,type Road,type RoadVehicle} from './crazyRoad';
@@ -129,7 +130,7 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
   </header>
   {(!run||run.crash||message)&&<div className="arcade-actions">
    {!run&&<>
-    <p>Прыгай стрелками или нажимай на левую и правую половины дороги.</p>
+    <p>{roadWeeklyRule}</p>
     {session.running
      ?<button type="button" disabled={waiting||blocked} onClick={()=>void submit('computerAbort',session.attempt)}>Закрыть прошлую попытку</button>
      :<button type="button" className="gold-button" disabled={!canStart} onClick={()=>void start()}>{waiting?'Запускаем…':<>Играть · {attemptCost}</>}</button>}

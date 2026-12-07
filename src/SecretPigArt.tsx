@@ -1,11 +1,12 @@
 import {useId} from 'react';
 import pig from './assets/secret-pig.png';
 
-const leftArmCut='M0 128H96L139 222L84 262H0Z';
-const rightArmCut='M480 128H384L343 222L396 262H480Z';
-const leftArm='M0 125H112L154 232L96 274H0Z';
-const rightArm='M480 125H368L328 232L384 274H480Z';
-// The inner edge follows the fold. A small overlap hides its antialiased edge under the head.
+// Each cut follows a line that the animation holds fixed. The moving layer extends
+// a few pixels under the body to cover the antialiased edge along that line.
+const leftArmCut='M0 125H108.25L73 266H0Z';
+const rightArmCut='M480 125H363.75L399 266H480Z';
+const leftArm='M0 125H112.25L77 266H0Z';
+const rightArm='M480 125H359.75L395 266H480Z';
 const leftEarTipCut='M60 40H149L120 127H60Z';
 const rightEarTipCut='M321 40H410V127H350Z';
 const leftEarTip='M60 40H153L124 127H60Z';
@@ -17,7 +18,7 @@ export function SecretPigArt(){
  const id=useId();
  const sprite=`#${id}-sprite`;
  const region=(name:string)=>`url(#${id}-${name})`;
- return <svg className="secret-pig-art" viewBox="0 42 480 433" role="img" aria-label="Тайный свин">
+ return <svg className="secret-pig-art" viewBox="0 0 480 433" role="img" aria-label="Тайный свин">
   <defs>
    <image id={`${id}-sprite`} href={pig} width="480" height="480"/>
    <mask id={`${id}-body`} maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="480">
@@ -35,43 +36,45 @@ export function SecretPigArt(){
    <clipPath id={`${id}-right-eye`}><path d={rightEye}/></clipPath>
    <clipPath id={`${id}-belly`}><ellipse cx="240" cy="320" rx="131" ry="76"/></clipPath>
   </defs>
-  <g fill="#291a2b" opacity=".34">
-   <ellipse cx="115" cy="473" rx="47" ry="6"/>
-   <ellipse cx="351" cy="473" rx="47" ry="6"/>
-  </g>
-  <g className="secret-pig-ear-tip secret-pig-ear-tip-left">
-   <use href={sprite} clipPath={region('left-ear-tip')}/>
-  </g>
-  <g className="secret-pig-ear-tip secret-pig-ear-tip-right">
-   <use href={sprite} clipPath={region('right-ear-tip')}/>
-  </g>
-  <g className="secret-pig-arm secret-pig-arm-left">
-   <use href={sprite} clipPath={region('left-arm')}/>
-  </g>
-  <g className="secret-pig-arm secret-pig-arm-right">
-   <use href={sprite} clipPath={region('right-arm')}/>
-  </g>
-  <use href={sprite} mask={region('body')}/>
-  <g className="secret-pig-belly-motion" clipPath={region('belly')}>
-   <use href={sprite}/>
-  </g>
-  <g clipPath={region('left-eye')}>
-   <path d={leftEye} fill="#f697b4"/>
-   <g className="secret-pig-eye">
-    <path d={leftEye} fill="#fff3ef"/>
-    <g className="secret-pig-pupil">
-     <path d="M195 120H210V133H207V137H195Z" fill="#21131c"/>
-     <path d="M197 122H201V126H197Z" fill="#fff"/>
+  <g transform="translate(0 -42)">
+   <g fill="#291a2b" opacity=".34">
+    <ellipse cx="115" cy="473" rx="47" ry="6"/>
+    <ellipse cx="351" cy="473" rx="47" ry="6"/>
+   </g>
+   <g className="secret-pig-ear-tip secret-pig-ear-tip-left">
+    <use href={sprite} clipPath={region('left-ear-tip')}/>
+   </g>
+   <g className="secret-pig-ear-tip secret-pig-ear-tip-right">
+    <use href={sprite} clipPath={region('right-ear-tip')}/>
+   </g>
+   <g className="secret-pig-arm secret-pig-arm-left">
+    <use href={sprite} clipPath={region('left-arm')}/>
+   </g>
+   <g className="secret-pig-arm secret-pig-arm-right">
+    <use href={sprite} clipPath={region('right-arm')}/>
+   </g>
+   <use href={sprite} mask={region('body')}/>
+   <g className="secret-pig-belly-motion" clipPath={region('belly')}>
+    <use href={sprite}/>
+   </g>
+   <g clipPath={region('left-eye')}>
+    <path d={leftEye} fill="#f697b4"/>
+    <g className="secret-pig-eye">
+     <path d={leftEye} fill="#fff3ef"/>
+     <g className="secret-pig-pupil">
+      <path d="M195 120H210V133H207V137H195Z" fill="#21131c"/>
+      <path d="M197 122H201V126H197Z" fill="#fff"/>
+     </g>
     </g>
    </g>
-  </g>
-  <g clipPath={region('right-eye')}>
-   <path d={rightEye} fill="#f697b4"/>
-   <g className="secret-pig-eye">
-    <path d={rightEye} fill="#fff3ef"/>
-    <g className="secret-pig-pupil">
-     <path d="M277 112H292V125H289V129H277Z" fill="#21131c"/>
-     <path d="M279 114H283V118H279Z" fill="#fff"/>
+   <g clipPath={region('right-eye')}>
+    <path d={rightEye} fill="#f697b4"/>
+    <g className="secret-pig-eye">
+     <path d={rightEye} fill="#fff3ef"/>
+     <g className="secret-pig-pupil">
+      <path d="M277 112H292V125H289V129H277Z" fill="#21131c"/>
+      <path d="M279 114H283V118H279Z" fill="#fff"/>
+     </g>
     </g>
    </g>
   </g>

@@ -114,7 +114,7 @@ export function createAppServer({
   if (req.method === 'HEAD') return res.end();
   createReadStream(file,{start,end:Math.max(start,end)}).on('error',()=>res.destroy()).pipe(res);
  });
- server.once('listening',()=>{void game.logStorage();game.notifications.start();});
+ server.once('listening',()=>{void game.logStorage();game.notifications.start();game.startWeeklyRoad();});
  server.on('close',() => {gifts.close();game.close();});
  return server;
 }

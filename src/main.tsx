@@ -42,6 +42,7 @@ import {floorCoinReward} from './floorCoin';
 import {FloorCoinFlight,type FloorCoinFlightPath} from './RoomFloorCoin';
 import {addMoney} from './money';
 import {ownsPig,type JobId} from './work';
+import {giftSpotlightPrefix} from './world';
 const Shop=lazy(()=>import('./Shop').then(m=>({default:m.Shop})));
 const Wardrobe=lazy(()=>import('./WardrobeScreen').then(m=>({default:m.Wardrobe})));
 const RangeScreen=lazy(()=>import('./RangeScreen').then(m=>({default:m.RangeScreen})));
@@ -56,10 +57,10 @@ function App({profile}: {profile?:TelegramProfile}){
  const {settings:audioSettings,change:changeVolume,save:saveVolume}=useAudioSettings(profile?.id);
  const playerId=profile?.id;
  const gameToken=profile?.gameToken;
- const loadRoadRanking:RoadRankingLoader=useCallback(async(page,signal)=>{
+ const loadRoadRanking:RoadRankingLoader=useCallback(async(page,period,signal)=>{
   const response=await fetch('/api/game',{
    method:'POST',signal,headers:{'Content-Type':'application/json',Authorization:`Bearer ${gameToken}`},
-   body:JSON.stringify({location:'room',command:{kind:'roadRanking',page}}),
+   body:JSON.stringify({location:'room',command:{kind:'roadRanking',period,page}}),
   });
   if(!response.ok)throw new Error('Road ranking unavailable');
   return response.json();
@@ -142,6 +143,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const [eatenFood,setEatenFood]=useState<FoodId|null>(null);
  const [gain,setGain]=useState(''); const [effect,setEffect]=useState(''); const [toast,setToast]=useState(''); const effectTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const walletRef=useRef<HTMLDivElement>(null);
+ const giftsButtonRef=useRef<HTMLButtonElement>(null);
  const collectingCoin=useRef(false);
  const [coinPickup,setCoinPickup]=useState<{id:number;flight?:FloorCoinFlightPath}>();
  const finishCoinPickup=useCallback(()=>{
@@ -352,7 +354,12 @@ function App({profile}: {profile?:TelegramProfile}){
   }finally{setTourBusy(false);}
  }
  if(!ready)return <div className="pastel-entry pastel-ui modern"><main className="app"><p role="status">{error||'Загружаем твоё сохранение…'}</p>{error&&<button onClick={()=>void send({kind:'sync'})}>Повторить</button>}</main></div>;
+ const isGiftSpotlight=world?.message?.id.startsWith(giftSpotlightPrefix);
+ const canShowGiftSpotlight=Boolean(isGiftSpotlight&&game.introCompleted&&!needsCharacterName&&!game.hospital&&
+  !onboarding&&!world?.paused&&!computerSession&&!apartmentCleaning&&!renameOpen&&!adminOpen&&!help&&!notebook);
+ const blockingMessage=Boolean(world?.message&&(!isGiftSpotlight||canShowGiftSpotlight));
  const announcements=world&&playerId&&<WorldNotice world={world} playerId={playerId} onPollOpenChange={setPollOpen}
+  giftsSpotlight={canShowGiftSpotlight?{target:giftsButtonRef,onOpen:()=>openTab('gifts')}:undefined}
   suspended={renameOpen||adminOpen||(!world.paused&&onboarding)} onReadMessage={async id=>Boolean(await send({kind:'readMessage',id}))} onVote={async(pollId,choice)=>Boolean(await send({kind:'vote',pollId,choice}))}/>;
  const dashboard=profile?.isAdmin&&<Suspense fallback={null}><AdminDashboard token={profile.gameToken} onOpenChange={setAdminOpen}/></Suspense>;
  const tabDisabled=(tab:GameTab)=>Boolean(computerSession||apartmentCleaning||game.hospital||!game.introCompleted||needsCharacterName)||onboarding&&Boolean(world?.paused||tab!==tourSection);
@@ -395,14 +402,14 @@ function App({profile}: {profile?:TelegramProfile}){
   onAnimationEnd={()=>setActivityNotice(notice=>notice?.id===activityNotice.id?null:notice)}>{activityNotice.text}</div>}
  {screen!=='room'&&adminControls}
  <DogShelterNotice game={game} playerKey={playerId??'local'} surrenderNoticeLastFedAt={surrenderNoticeLastFedAt} onDismissSurrender={()=>setSurrenderNoticeLastFedAt(null)}
-  suspended={Boolean(world?.paused||pollOpen||world?.message||adminOpen||renameOpen||help||onboarding)}/>
+  suspended={Boolean(world?.paused||pollOpen||blockingMessage||adminOpen||renameOpen||help||onboarding)}/>
  </>}
  <div className={arcadeSession?'arcade-announcements':'game-header'}>
-  {!arcadeSession&&<PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={walletBalance} walletRef={walletRef} wetness={wetness} onHelp={()=>setHelp(true)} onGifts={()=>openTab('gifts')} giftsDisabled={tabDisabled('gifts')} giftsActive={screen==='gifts'}/>}
+  {!arcadeSession&&<PlayerBar name={parseCharacterName(game.characterName)??defaultCharacterName} level={level} xp={game.economy.xp} balance={walletBalance} walletRef={walletRef} wetness={wetness} onHelp={()=>setHelp(true)} onGifts={()=>openTab('gifts')} giftsDisabled={tabDisabled('gifts')} giftsActive={screen==='gifts'} giftsButtonRef={giftsButtonRef}/>}
   {announcements}
  </div>
  {arcadeSession?<Suspense fallback={<p role="status">Загружаем игру…</p>}><ComputerArcade key={arcadeSession.id} session={arcadeSession} playerId={playerId}
-  energy={game.energy} look={{outfit:closet.outfit,wetness,hygiene:game.hygiene}} blocked={Boolean(world?.paused||pollOpen||world?.message)}
+  energy={game.energy} look={{outfit:closet.outfit,wetness,hygiene:game.hygiene}} blocked={Boolean(world?.paused||pollOpen||blockingMessage)}
   playerName={parseCharacterName(game.characterName)??defaultCharacterName} loadRanking={gameToken?loadRoadRanking:undefined}
   onCommand={arcadeCommand} onClose={cancelCurrentActivity}/></Suspense>:<>
  {renameOpen&&<RenameDialog name={parseCharacterName(game.characterName)??defaultCharacterName} ads={renameAds} error={nameError}
@@ -432,7 +439,7 @@ function App({profile}: {profile?:TelegramProfile}){
   }} onSurrenderDog={surrenderPet}
    onReclaimDog={async()=>Boolean((await send({kind:'reclaimDog'}))?.state.dog)}
    onBuyDogFood={()=>void send({kind:'buyDogFood'})} onBuy={async id=>Boolean((await send({kind:'buyFurniture',id}))?.state.furniture[id])}/>}
-  {tab.id==='range'&&screen==='range'&&<RangeScreen outfit={closet.outfit} wetness={wetness} onHairPaint={waterPaint.paintHair} onSurfacePaint={waterPaint.paintSurface} onSprayEnd={waterPaint.flush} sprayBlocked={Boolean(world?.paused||world?.message||adminOpen||renameOpen||help)}/>}
+  {tab.id==='range'&&screen==='range'&&<RangeScreen outfit={closet.outfit} wetness={wetness} onHairPaint={waterPaint.paintHair} onSurfacePaint={waterPaint.paintSurface} onSprayEnd={waterPaint.flush} sprayBlocked={Boolean(world?.paused||blockingMessage||adminOpen||renameOpen||help)}/>}
   {tab.id==='gifts'&&(screen==='gifts'||visited.has('gifts'))&&<GiftsScreen active={screen==='gifts'}/>}
   {tab.id==='work'&&screen==='work'&&<WorkScreen game={game} level={level} active={screen==='work'&&Boolean(!world?.paused)&&!onboarding}
    onPigStroke={strokePig} onBuyPig={async()=>ownsPig((await send({kind:'buyPig'}))?.state.work)}

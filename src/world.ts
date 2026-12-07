@@ -12,6 +12,8 @@ export const pollLimits={question:160,option:80,options:12,maxMinutes:10_080} as
 export const pollGiftAmount=storedMoney(1000);
 export const pollGiftText='Тссс... Я проголосовал также, тебе подарок 1 000 рублей';
 export const pollGiftPrefix='poll-gift:';
+export const giftSpotlightPrefix='gift-spotlight:';
+export const giftSpotlightText='Через подарки вы можете поддержать автора';
 
 export function gameTime(wallTime:number,pauses:readonly PausePeriod[]){
  let paused=0;

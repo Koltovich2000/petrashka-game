@@ -6,7 +6,7 @@ import {PastelIcon} from './PastelIcon';
 import {AvatarHeadArt} from './AvatarHeadArt';
 import type {HairWetness} from './hair';
 
-export function PlayerBar({name,level,xp,balance,walletRef,wetness,onHelp,onGifts,giftsDisabled,giftsActive}:{name:string;level:number;xp:number;balance:number;walletRef:Ref<HTMLDivElement>;wetness:HairWetness;onHelp:()=>void;onGifts:()=>void;giftsDisabled:boolean;giftsActive:boolean}){
+export function PlayerBar({name,level,xp,balance,walletRef,wetness,onHelp,onGifts,giftsDisabled,giftsActive,giftsButtonRef}:{name:string;level:number;xp:number;balance:number;walletRef:Ref<HTMLDivElement>;wetness:HairWetness;onHelp:()=>void;onGifts:()=>void;giftsDisabled:boolean;giftsActive:boolean;giftsButtonRef:Ref<HTMLButtonElement>}){
  const {progress,required,max}=xpProgress(xp);
  return <header className="player-bar">
   <AvatarHeadArt className="player-portrait" wetness={wetness} aria-hidden="true"/>
@@ -19,6 +19,6 @@ export function PlayerBar({name,level,xp,balance,walletRef,wetness,onHelp,onGift
   </div>
   <div ref={walletRef} className="player-wallet"><PastelIcon name="money"/><strong>{rubles(balance)}</strong></div>
   <button type="button" className="player-help" aria-label="Настройки" onClick={onHelp}><GameIcon name="settings"/></button>
-  <button type="button" className="player-gifts" data-guide-tab="gifts" aria-label="Подарки" aria-current={giftsActive?'page':undefined} disabled={giftsDisabled} onClick={onGifts}><PastelIcon name="gifts"/></button>
+  <button ref={giftsButtonRef} type="button" className="player-gifts" data-guide-tab="gifts" aria-label="Подарки" aria-current={giftsActive?'page':undefined} disabled={giftsDisabled} onClick={onGifts}><PastelIcon name="gifts"/></button>
  </header>;
 }

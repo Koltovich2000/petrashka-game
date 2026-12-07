@@ -1,5 +1,6 @@
 import {getEffectsOutput} from './sound';
 import {trackSoundSource,soundEpoch,getSoundContext,isSoundMuted} from './sound';
+import floorCoinSound from './assets/audio/floor-coin-pickup.mp3';
 
 const effects={
  footstep:{file:'room-footsteps.wav',duration:.225,gain:.5},
@@ -9,7 +10,7 @@ const effects={
  'dog-bark':{file:'dog-touch-bark.wav',duration:1,gain:.68},
  'dog-happy':{file:'dog-touch-puppy.wav',duration:1,gain:.64},
  'pig-grunt':{file:'pig-grunts.wav',duration:.4,gain:.62},
- 'floor-coin':{file:'floor-coin-pickup.mp3',gain:.62,maxDelay:350},
+ 'floor-coin':{url:floorCoinSound,gain:.62,maxDelay:2000},
 } as const;
 type Effect=keyof typeof effects;
 const downloads=new Map<Effect,Promise<ArrayBuffer>>();
@@ -19,7 +20,9 @@ const nextClip:Partial<Record<Effect,number>>={};
 export function prepareRoomSound(kind:Effect){
  let cached=downloads.get(kind);
  if(!cached){
-  cached=fetch(`/assets/audio/${effects[kind].file}`).then(response=>{
+  const effect=effects[kind];
+  const url='url' in effect?effect.url:`/assets/audio/${effect.file}`;
+  cached=fetch(url).then(response=>{
    if(!response.ok)throw new Error('Room sound unavailable');
    return response.arrayBuffer();
   }).catch(error=>{downloads.delete(kind);throw error;});

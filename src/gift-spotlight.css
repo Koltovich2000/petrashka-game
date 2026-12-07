@@ -1,0 +1,23 @@
+.gift-spotlight{
+ position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+ margin:0;padding:0;overflow:hidden;border:0;background:transparent;color:#fff4fb;
+}
+.gift-spotlight::backdrop{background:transparent}
+.gift-spotlight button:not(.mascot):not(.mini-stats button)::before{content:none}
+.gift-spotlight .gift-spotlight-target:not(.mascot):not(.mini-stats button){
+ position:absolute;padding:0;border:2px solid #ffe18f;border-radius:16px;background:transparent;
+ clip-path:none;box-shadow:0 0 18px #ffbd62ce,0 0 0 140vmax #090a1bc9;
+}
+.gift-spotlight .gift-spotlight-target:active:not(:disabled){transform:none}
+.gift-spotlight .gift-spotlight-target:disabled{opacity:1}
+.gift-spotlight-card{
+ position:absolute;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 10px;
+ padding:10px 12px;border:1px solid #ffd78d;border-radius:14px;background:#3c2457;
+ box-shadow:0 5px 16px #0f092ba8;color:#fff4fb;font:750 clamp(13px,3.8vw,16px)/1.4 system-ui,sans-serif;
+}
+.gift-spotlight-card p{margin:0}
+.gift-spotlight-card [role=alert]{grid-column:1/-1;color:#ffd2df;font-size:12px}
+.gift-spotlight .gift-spotlight-close:not(.mascot):not(.mini-stats button){
+ display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid #d5acee;
+ border-radius:50%;background:#72499a;clip-path:none;box-shadow:none;color:white;font:600 23px/1 system-ui,sans-serif;
+}
