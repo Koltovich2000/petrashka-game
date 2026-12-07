@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {ErrorNotice} from './ErrorNotice';
 import {requestNotificationAccess} from './telegram';
 
 export type NotificationStatus={enabled:boolean;granted:boolean;prompted:boolean;configured:boolean};
@@ -27,6 +28,6 @@ export function NotificationSettings({status,onChange,offer=false}:Props){
   {!status.enabled&&<button type="button" disabled={busy||!status.configured}
    onClick={()=>void change(true)}>{busy?'Сохраняем…':'Включить уведомления'}</button>}
   {offer&&!status.enabled&&<button type="button" disabled={busy} onClick={()=>void change(false)}>Не сейчас</button>}
-  {error&&<p role="alert">{error}</p>}
+  <ErrorNotice message={error}/>
  </section>;
 }

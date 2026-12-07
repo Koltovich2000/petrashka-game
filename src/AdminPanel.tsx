@@ -3,6 +3,7 @@ import {useRef,useState,type FormEvent} from 'react';
 import {advance,statLimit,type Game,type Stat} from './game';
 import type {AdminValues} from './gameCommands';
 import {businessKeys} from './property';
+import {ErrorNotice} from './ErrorNotice';
 
 const stats:Record<Stat,string>={
  health:'Здоровье',food:'Сытость',mood:'Настроение',energy:'Энергия',hygiene:'Гигиена',
@@ -80,7 +81,7 @@ export function AdminPanel({game,local,error,onSet,onChange}:{
    <form onSubmit={submit}>
     {statKeys.map(key=>input(key,stats[key],game[key],statLimit(game,key)))}
     {economyKeys.map(key=>input(key,economy[key],game.economy[key],Number.MAX_SAFE_INTEGER))}
-    {error&&<p role="alert">{error}</p>}
+    <ErrorNotice message={error}/>
     <button type="submit" className="gold-button" disabled={saving||Object.keys(draft).length===0}>{saving?'Сохраняем…':'Сохранить настройки'}</button>
    </form>
    {local&&<div className="time-tools">

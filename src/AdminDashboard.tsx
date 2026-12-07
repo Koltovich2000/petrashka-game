@@ -4,6 +4,7 @@ import {adminLabels,statKeys,type PlayerStat,type StatLimits,type AdminField,typ
 import {rubles} from './economy';
 import {maxGiftWishLength} from './giftWish';
 import {GiftArtwork} from './GiftArtwork';
+import {ErrorNotice} from './ErrorNotice';
 import {AdminWorld,type WorldCommand} from './AdminWorld';
 import {type GameSuggestion} from './suggestions';
 import type {WorldState} from './world';
@@ -79,7 +80,7 @@ function Pagination({data,onPage}:{data:Page;onPage:(page:number)=>void}){
 }
 
 function Feedback({error,reload,children}:{error:string;reload:()=>void;children:ReactNode}){
- return error?<div className="admin-feedback" role="alert">{error}<button type="button" onClick={reload}>Повторить</button></div>:children;
+ return error?<ErrorNotice message={error} onRetry={reload}/>:children;
 }
 
 function BulkStats({request,changeAll}:{request:Request;changeAll:ChangeAll}){
@@ -117,7 +118,7 @@ function BulkStats({request,changeAll}:{request:Request;changeAll:ChangeAll}){
    <button type="submit" disabled={mutation.busy||!limits.data||!selected.length||Number(points)<=0}>
     {direction<0?'Снизить':'Повысить'} всем{Number(points)>0&&` на ${points}`}
    </button>
-   {notice&&<p role="status">{notice}</p>}{mutation.error&&<p role="alert">{mutation.error}</p>}
+   {notice&&<p role="status">{notice}</p>}<ErrorNotice message={mutation.error}/>
   </form>
  </details>;
 }
@@ -209,7 +210,7 @@ function PlayerForm({player,changePlayer,onSave,reload}:{player:PlayerDetails;ch
    <button type="submit" className="gold-button" disabled={mutation.busy||!amount}>Начислить рубли</button>
   </form>
   {notice&&<p role="status">{notice}</p>}
-  {mutation.error&&<div className="admin-feedback" role="alert">{mutation.error}<button type="button" onClick={reload}>Обновить карточку</button></div>}
+  <ErrorNotice message={mutation.error} onRetry={reload} retryLabel="Обновить карточку"/>
  </>;
 }
 
@@ -278,7 +279,7 @@ function GiftForm({gift,total,request,goBack,onSave}:{gift:AdminGift;total:numbe
    <button type="button" disabled={mutation.busy} onClick={()=>setConfirmRemoval(false)}>Отмена</button>
    <button type="button" disabled={mutation.busy} onClick={()=>apply({kind:'remove'},'Подарок убран со стенда.')}>Убрать</button>
   </div>}
-  {mutation.error&&<p role="alert">{mutation.error}</p>}
+  <ErrorNotice message={mutation.error}/>
  </section>;
 }
 
@@ -318,7 +319,7 @@ function SuggestionInbox({request}:{request:Request}){
   <div className="admin-inline">
    <button type="button" disabled={mutation.busy} onClick={inbox.reload}>Обновить</button>
   </div>
-  {mutation.error&&<p role="alert">{mutation.error}</p>}
+  <ErrorNotice message={mutation.error}/>
   <Feedback error={inbox.error} reload={inbox.reload}>
    {data?<>
     {data.entries.length?<ul className="admin-list admin-journal">{data.entries.map(entry=><li key={entry.id}>
@@ -368,8 +369,7 @@ function WorldControls({request}:{request:Request}){
   return successful;
  }
  return <section className="admin-section" aria-label="Управление игрой">
-  {error&&<div className="admin-feedback" role="alert">{error}<button type="button" onClick={refresh}>Повторить</button></div>}
-  {mutation.error&&<p role="alert">{mutation.error}</p>}
+  {error?<ErrorNotice message={error} onRetry={refresh}/>:<ErrorNotice message={mutation.error}/>}
   {(world||!error)&&<AdminWorld world={world} busy={mutation.busy} submit={submit} refresh={refresh}/>}
  </section>;
 }

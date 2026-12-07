@@ -1,7 +1,7 @@
 import hallwayBackground from './assets/pastel/hallway-stage.jpg';
 import hallBackground from './assets/bare-hall.webp';
 import bathroomBackground from './assets/pastel/bathroom-stage.jpg';
-import {useHeldVoice,prepareHeldVoices} from './useHeldVoice';
+import {useHeldVoice} from './useHeldVoice';
 import {gameNow} from './gameClock';
 import type {SpeakerControls} from './useSpeaker';
 import {ToiletRearAvatar,ToiletScene,type ToiletPhase} from './ToiletScene';
@@ -35,7 +35,7 @@ import {statLimit,type Action,type Game} from './game';
 import {beds} from './property';
 import {remainingTime} from './duration';
 import type {CareMode} from './HomeScreen';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { PixelAvatar } from './PixelAvatar';
 import type { Outfit } from './wardrobe';
 import {hairWetness} from './hair';
@@ -77,7 +77,7 @@ type Phase='idle'|'dragging'|'falling'|'landed'|'getting-up'|'walking'|'reacting
 type Motion={x:number;y:number;vx:number;vy:number;tilt:number;phase:Phase;elapsed:number;direction:number};
 const resting=():Motion=>({x:0,y:0,vx:0,vy:0,tilt:0,phase:'idle',elapsed:0,direction:1});
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
-export type RoomActivityHandler=(kind:ActivityKind,dogMessAt?:number,event?:MouseEvent<HTMLButtonElement>)=>void;
+export type RoomActivityHandler=(kind:ActivityKind,dogMessAt?:number)=>void;
 interface Props {
  speaker:SpeakerControls; onComputerReady:(id:string)=>void; tasksControl:ReactNode; foodTray?:ReactNode; playTray?:ReactNode; location:Location; onLocationChange:(location:Location)=>void;onEnterRoom:()=>void;
  ceilingLights:Partial<Record<Location,boolean>>;onCeilingLightChange:(location:Location,on:boolean)=>void;
@@ -110,7 +110,7 @@ export function Room(p:Props){
  },[]);
  const stage=useRef<HTMLElement>(null);const actor=useRef<HTMLDivElement>(null);
  const floorShadow=useRef<HTMLDivElement>(null);const m=useRef(resting());const [motion,setMotion]=useState(resting);
- useHeldVoice(motion.phase==='dragging',p.active);
+ const prepareHeldVoice=useHeldVoice(motion.phase==='dragging',p.active);
  const dogBallPartner=useRef<DogBallPartner>(null);
  const [roomSize,setRoomSize]=useState({width:0,height:0});
  const [muted,setMuted]=useState(isSoundMuted);const [hitCount,setHitCount]=useState(0);
@@ -165,8 +165,11 @@ export function Room(p:Props){
   const zone=(e.target as HTMLElement).closest<HTMLElement>('[data-body]')?.dataset.body as Hit|undefined;
   const part=zone??characterPart(e);
   if(!part)return;
-  unlockSound();prepareHeldVoices();
-  prepareHitSound();
+  unlockSound();
+  if(!p.careMode){
+   prepareHitSound();
+   if(part!=='head')prepareHeldVoice();
+  }
   e.currentTarget.setPointerCapture(e.pointerId);
   pointer.current={part,id:e.pointerId,startX:e.clientX,startY:e.clientY,offsetX:m.current.x-e.clientX,offsetY:m.current.y-e.clientY,
    dragged:false,headStroke:part==='head'?{start:{x:e.clientX,y:e.clientY},direction:null}:null};
@@ -383,11 +386,10 @@ export function Room(p:Props){
  const ceilingLightOn=p.ceilingLights[location]??(lighting==='indoor'||lighting==='night');
  const pigBesideActor=showPig&&!activeAction&&!p.sleeping&&!sceneWalking&&!sweep;
  return <><section ref={stage} className={'room photo-room'+(pigBesideActor?' with-secret-pig':'')+(sceneWalking?' scene-walk':'')+(sleepWalking?' sleep-walk':'')+(asleep?' sleeping-in-bed':'')+(bathSoaking?' bath-phase-soak':'')+(toiletPhase?' toilet-phase-'+toiletPhase:'')+(computerAtDesk?' computer-playing':'')+(actionKind==='ball'?' ball-playing':'')+(yogaAction?' yoga-active':'')+(sweep?' apartment-sweeping':'')} style={roomStyle} aria-label="Комната Петрашки" data-location={location} data-lighting={lighting} data-ceiling-light={ceilingLamp?(ceilingLightOn?'on':'off'):undefined} data-dumbbells={dumbbellPhase??undefined} onAnimationStart={stepSound} onAnimationIteration={stepSound}>
- <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={(kind,event)=>p.onActivity(kind,undefined,event)} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
+ <RoomObjects key={`objects-${location}`} speakerPlaying={speaker.playing} onSpeaker={speaker.toggle} game={p.game} location={location} onActivity={p.onActivity} onSleep={()=>p.onCare('sleep')} onWake={p.onWake} onDoor={walkToDoor} doorDisabled={busy} holdingDumbbells={holdingDumbbells}/>
  {ceilingLamp&&<button type="button" className="room-object object-ceiling-lamp" style={objectBounds(ceilingLamp)}
   aria-label="Потолочная лампа" aria-pressed={ceilingLightOn} title={ceilingLightOn?'Выключить свет':'Включить свет'}
   onClick={()=>p.onCeilingLightChange(location,!ceilingLightOn)}><RoomObjectOutline object={ceilingLamp}/></button>}
- {speaker.error&&location==='hall'&&<p className="speaker-error" role="status">{speaker.error}</p>}
  <div key={`background-${location}`} className="location-photo pixel-location" role="img" aria-label={locationLabels[location]}/>
  {location==='room'&&<RoomWindow/>}
  {location==='hall'&&<HallWindow/>}
@@ -430,7 +432,7 @@ export function Room(p:Props){
   const isScrubbing=scrubbing&&cleanupPoint===point;
   return <button key={mess?.at??'player'} type="button" className={`floor-mess${mess?' dog-mess':''}${isScrubbing?' scrubbing':''}`}
    style={{left:`${x*100}%`,bottom,width:size,height:size}} aria-label={label} title={reason||label}
-   disabled={busy||Boolean(reason)} onClick={event=>p.onActivity('clean',mess?.at,event)}>
+   disabled={busy||Boolean(reason)} onClick={()=>p.onActivity('clean',mess?.at)}>
    {mess?.kind==='pee'?<PixelPuddle/>:<PixelPoop/>}{isScrubbing&&<><i/><i/></>}
   </button>;
  })}</div>}

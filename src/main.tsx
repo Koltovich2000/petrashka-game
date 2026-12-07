@@ -1,6 +1,7 @@
 import {initializeMenuSound} from './menuSound';
 import {useAudioSettings} from './audioSettings';
 import {DogShelterNotice} from './DogShelterNotice';
+import {ErrorNotice} from './ErrorNotice';
 import {serverNow} from './gameClock';
 import {WaterPaintContext} from './WaterPaintContext';
 import {useWaterPaint} from './useWaterPaint';
@@ -8,7 +9,6 @@ import {RenameDialog} from './RenameDialog';
 import {TadsBanner} from './TadsBanner';
 import {lightweightEffects} from './performance';
 import {NotificationSettings} from './NotificationSettings';
-import {SoundSettings} from './SoundSettings';
 import {beds} from './property';
 import {activityReason,activities,computerXP,isLocation,type ActivityKind,type Location} from './activities';
 import {TUTORIAL,type FoodId} from './balance';
@@ -36,7 +36,6 @@ import {useBackgroundMusic} from './useBackgroundMusic';
 import {useSpeaker} from './useSpeaker';
 import type {ArcadeCommand} from './ComputerArcade';
 import type {RoadRankingLoader} from './RoadRanking';
-import {HospitalScreen} from './HospitalScreen';
 import {defaultCharacterName,parseCharacterName} from './characterName';
 import {floorCoinReward} from './floorCoin';
 import {FloorCoinFlight,type FloorCoinFlightPath} from './RoomFloorCoin';
@@ -50,6 +49,8 @@ const GiftsScreen=lazy(()=>import('./GiftsScreen').then(m=>({default:m.GiftsScre
 const WorkScreen=lazy(()=>import('./WorkScreen').then(m=>({default:m.WorkScreen})));
 const AdminPanel=lazy(()=>import('./AdminPanel').then(m=>({default:m.AdminPanel})));
 const AdminDashboard=lazy(()=>import('./AdminDashboard').then(m=>({default:m.AdminDashboard})));
+const SoundSettings=lazy(()=>import('./SoundSettings').then(m=>({default:m.SoundSettings})));
+const HospitalScreen=lazy(()=>import('./HospitalScreen').then(m=>({default:m.HospitalScreen})));
 const loadComputerArcade=()=>import('./ComputerArcade');
 const ComputerArcade=lazy(()=>loadComputerArcade().then(m=>({default:m.ComputerArcade})));
 document.documentElement.dataset.effects=lightweightEffects?'light':'full';
@@ -75,6 +76,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const locationRef=useRef(location);
  const [ceilingLights,setCeilingLights]=useState<Partial<Record<Location,boolean>>>({});
  function changeLocation(next:Location){
+  setActivityError(null);
   locationRef.current=next;
   setLocation(next);
   try{localStorage.setItem(locationKey,next);}catch{/* The current scene is still available. */}
@@ -113,6 +115,7 @@ function App({profile}: {profile?:TelegramProfile}){
  const wetness=hairWetness(game);
  const [motionBusy,setMotionBusy]=useState(false);
  const [activityNotice,setActivityNotice]=useState<{x:number;y:number;text:string;id:number}|null>(null);
+ const [activityError,setActivityError]=useState<{text:string;id:number}|null>(null);
  const noticeId=useRef(0);
  const activityBusy=Boolean(game.roomAction||game.restUntil!==null||game.sleepUntil!==null);
  function showActivityNotice(text:string,event:MouseEvent,target=event.currentTarget){
@@ -126,7 +129,7 @@ function App({profile}: {profile?:TelegramProfile}){
   const current=ref.current;
   if(current.health===0||homeTour)return;
   const target=event.target as Element;
-  if(help||screen==='range'||screen==='gifts'||screen==='work'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin,.apartment-roach,.secret-pig-belly'))return;
+  if(help||screen==='range'||screen==='gifts'||screen==='work'||target.closest('.player-bar,.world-events,.event-dialog,.bottom-nav,.locations,.range-tab,.cancel-activity,.sleep-start,.sleep-controls,.object-bed,.object-ceiling-lamp,.sound-toggle,.stat-deck,.player-tasks,.dev-tools,.dev-tools-toggle,.bath-sponge,.scene-pass-ball,.room-dog,.night-dog,.dog-care-panel,.room-speaker,.room-coin,.apartment-roach,.secret-pig-belly,.error-notice'))return;
   const kind=current.roomAction?.kind;
   if(kind==='ball')return;
   if(kind==='bath'){event.preventDefault();event.stopPropagation();return;}
@@ -230,6 +233,7 @@ function App({profile}: {profile?:TelegramProfile}){
   };
  },[key]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),3200);return()=>clearTimeout(t);},[toast]);
+ useEffect(()=>{if(!activityError)return;const t=setTimeout(()=>setActivityError(null),4000);return()=>clearTimeout(t);},[activityError]);
 
  async function interact(action:Action,foodId?:FoodId){
   if(blocked(ref.current,action))return;
@@ -252,13 +256,13 @@ function App({profile}: {profile?:TelegramProfile}){
   clearTimeout(effectTimer.current);effectTimer.current=setTimeout(()=>{setEffect('');setGain('');setEatenFood(null);},2400);
   setToast({feed:'Петрашка поел! 🍔',pet:'Петрашка чувствует твою любовь! 💜',sleep:'Сладких снов, Петрашка! 🌙',heal:'Петрашке стало лучше! 💚',wash:'Чистый и свежий! 🫧',play:'Вот это поиграли! ⚽'}[action]);
  }
- async function roomActivity(kind:ActivityKind,dogMessAt?:number,event?:MouseEvent<HTMLButtonElement>){
+ async function roomActivity(kind:ActivityKind,dogMessAt?:number){
   const reason=activityReason(ref.current,kind,locationRef.current,dogMessAt);
   if(reason){
-   if(event)showActivityNotice(reason,event);
-   else setToast(reason);
+   setActivityError({text:reason,id:++noticeId.current});
    return;
   }
+  setActivityError(null);
   getSoundContext();
   if(kind==='computer')void loadComputerArcade().catch(()=>{});
   const update=await send({kind:'activity',activity:kind,dogMessAt});
@@ -331,7 +335,7 @@ function App({profile}: {profile?:TelegramProfile}){
  }
  function openTab(tab:GameTab){
   if(computerSession||apartmentCleaning||onboarding&&(world?.paused||inCareTutorial||tab!==tourSection))return;
-  if(tab!==screen)setActivityNotice(null);
+  if(tab!==screen){setActivityNotice(null);setActivityError(null);}
   setScreen(tab);
   if(tab!=='work')showTourDialog(tab);
  }
@@ -353,7 +357,10 @@ function App({profile}: {profile?:TelegramProfile}){
    setTourDialog(null);
   }finally{setTourBusy(false);}
  }
- if(!ready)return <div className="pastel-entry pastel-ui modern"><main className="app"><p role="status">{error||'Загружаем твоё сохранение…'}</p>{error&&<button onClick={()=>void send({kind:'sync'})}>Повторить</button>}</main></div>;
+ if(!ready)return <div className="pastel-entry pastel-ui modern"><main className="app">
+  {!error&&<p role="status">Загружаем твоё сохранение…</p>}
+  <ErrorNotice message={error} onRetry={()=>void send({kind:'sync'})}/>
+ </main></div>;
  const isGiftSpotlight=world?.message?.id.startsWith(giftSpotlightPrefix);
  const canShowGiftSpotlight=Boolean(isGiftSpotlight&&game.introCompleted&&!needsCharacterName&&!game.hospital&&
   !onboarding&&!world?.paused&&!computerSession&&!apartmentCleaning&&!renameOpen&&!adminOpen&&!help&&!notebook);
@@ -377,11 +384,12 @@ function App({profile}: {profile?:TelegramProfile}){
   {dashboard&&<div className="modern admin-entry">{dashboard}</div>}
   {navigation}
  </div>;
- if(game.hospital)return <WaterPaintContext.Provider value={waterPaint.value}><div className="pastel-entry pastel-ui modern">{announcements}<div inert={world?.paused}><HospitalScreen game={game} hospital={game.hospital} error={error}
+ if(game.hospital)return <WaterPaintContext.Provider value={waterPaint.value}><div className="pastel-entry pastel-ui modern">{announcements}<div inert={world?.paused}>
+  <Suspense fallback={<main className="app"><p role="status">Загружаем больницу…</p></main>}><HospitalScreen game={game} hospital={game.hospital} error={error}
   paymentPending={hospitalPaymentPending} ads={hospitalAds} onPayDebt={payHospitalDebt}
   onStartAd={async startedAt=>(await send({kind:'hospitalAdStart',startedAt}))?.hospitalAdAttempt}
   onCancelAd={async attempt=>{await send({kind:'hospitalAdCancel',attempt});}}
-  onSync={()=>send({kind:'sync'})}/></div>{dashboard&&<div className="modern admin-entry">{dashboard}</div>}{navigation}</div></WaterPaintContext.Provider>;
+  onSync={()=>send({kind:'sync'})}/></Suspense></div>{dashboard&&<div className="modern admin-entry">{dashboard}</div>}{navigation}</div></WaterPaintContext.Provider>;
  const adminControls=dashboard||(localAdmin&&<Suspense fallback={null}>
   <AdminPanel game={game} local={localAdmin} error={error}
    onSet={async values=>{
@@ -396,7 +404,10 @@ function App({profile}: {profile?:TelegramProfile}){
   data-active-screen={screen}
   data-guided={!arcadeSession&&guideActive&&!openTourDialog||undefined} onClickCapture={arcadeSession?undefined:noticeOnClick}>
  {coinPickup?.flight&&<FloorCoinFlight path={coinPickup.flight} onArrival={finishCoinPickup}/>}
+ <ErrorNotice message={error} fallback/>
  {!arcadeSession&&<>
+ <ErrorNotice key={activityError?.id} message={activityError?.text}/>
+ {screen==='room'&&location==='hall'&&<ErrorNotice message={speaker.error}/>}
  {activityNotice&&<div key={activityNotice.id} className="activity-notice" role="status"
   data-below={activityNotice.y<100} style={{left:activityNotice.x,top:activityNotice.y}}
   onAnimationEnd={()=>setActivityNotice(notice=>notice?.id===activityNotice.id?null:notice)}>{activityNotice.text}</div>}
@@ -447,14 +458,14 @@ function App({profile}: {profile?:TelegramProfile}){
  </Suspense></main>)}</div>
  <TadsBanner enabled={Boolean(profile)&&!onboarding}/>
  {guideActive&&tourSection&&!homeTour&&!openTourDialog&&<TutorialSpotlight root={shell} step={sectionGuide(tourSection)}/>}
- <div className={'toast '
-+(toast||error?'visible':'')} role="status">{error||toast}</div>
+ <div className={'toast '+(toast&&!error?'visible':'')} role="status">{error?'':toast}</div>
  {profile&&notifications?.configured&&!notifications.prompted&&!onboarding&&!world?.paused&&!help&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Разрешить уведомления"><NotificationSettings status={notifications} onChange={changeNotifications} offer/></section></div>}
- {help&&<SoundSettings settings={audioSettings} gameToken={gameToken} location={location}
+ {help&&<Suspense fallback={<div className="overlay"><section className="modal"><p role="status">Загружаем настройки…</p></section></div>}>
+ <SoundSettings settings={audioSettings} gameToken={gameToken} location={location}
   onChange={(channel,value)=>{getSoundContext();changeVolume(channel,value);}}
   onSave={()=>{saveVolume();setHelp(false);}} onClose={()=>setHelp(false)}
   onRename={!onboarding?()=>{setHelp(false);clearNameError();setRenameOpen(true);}:undefined}
-  notifications={profile&&notifications&&<NotificationSettings status={notifications} onChange={changeNotifications}/>}/>}
+  notifications={profile&&notifications&&<NotificationSettings status={notifications} onChange={changeNotifications}/>}/></Suspense>}
  {navigation}
  </>}</div></WaterPaintContext.Provider>;
 }
@@ -485,8 +496,8 @@ function TelegramEntry(){
  return <main className="app intro-illustrated telegram-entry">
   <section className="modal">
    <h2>Вход через Telegram</h2>
-   <p role="status">{error||'Подтверждаем ваш профиль…'}</p>
-   {error&&<button onClick={()=>{setError('');setAttempt(attempt+1);}}>Повторить</button>}
+   {!error&&<p role="status">Подтверждаем ваш профиль…</p>}
+   <ErrorNotice message={error} onRetry={()=>{setError('');setAttempt(attempt+1);}}/>
   </section>
  </main>;
 }

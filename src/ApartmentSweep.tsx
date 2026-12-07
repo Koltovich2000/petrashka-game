@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {ErrorNotice} from './ErrorNotice';
 import type {ApartmentCleaning} from './activities';
 import {gameNow} from './gameClock';
 import {PastelIcon} from './PastelIcon';
@@ -60,7 +61,7 @@ export function ApartmentCleaningOffer({level,healthLoss,reason,onClose,onStart}
    {healthLoss>0&&<p>Грязь отнимает {healthLoss} п. здоровья за сутки бодрствования.</p>}
    <p>Петрашка уберёт все четыре локации за 1 минуту.</p>
    {reason&&<p role="status">{reason}</p>}
-   {failed&&<p role="alert">Не удалось начать уборку. Попробуй ещё раз.</p>}
+   {failed&&<ErrorNotice message="Не удалось начать уборку. Попробуй ещё раз."/>}
    <button type="button" className="poll-ok" disabled={busy||Boolean(reason)} onClick={()=>void start()}>
     {busy?'Начинаем…':`Убрать за ${rubles(apartmentCleanPrice)}`}
    </button>

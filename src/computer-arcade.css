@@ -46,7 +46,7 @@
 }
 .arcade-banner-leaves{
  position:absolute;top:0;left:0;width:26%;height:62%;pointer-events:none;
- background:url('./assets/sound-settings/garland.png') left top / 340% auto no-repeat
+ background:url('./assets/sound-settings/garland.webp') left top / 340% auto no-repeat
 }
 .arcade-garland{
  position:absolute;top:-8%;left:33%;width:36%;height:23%;border-bottom:1.5px solid #71392a;

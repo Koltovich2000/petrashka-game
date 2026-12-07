@@ -1,4 +1,5 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
+import {ErrorNotice} from './ErrorNotice';
 import type {RoadRankingPeriod} from './roadWeek';
 
 type RankEntry={name:string;place:number;distance:number;self:boolean};
@@ -74,8 +75,7 @@ export function RoadRanking({playerName,load,onClose}:{playerName:string;load?:R
     }}>{periods[value]}</button>)}
   </div>
   {pending&&<p role="status">Загружаем рейтинг…</p>}
-  {failed&&<div className="arcade-ranking-status"><p role="status">Не удалось загрузить рейтинг.</p>
-   <button type="button" onClick={()=>retry(previous=>previous+1)}>Повторить</button></div>}
+  {failed&&<ErrorNotice message="Не удалось загрузить рейтинг." onRetry={()=>retry(previous=>previous+1)}/>}
   {!load&&<p>Рейтинг доступен в Telegram.</p>}
   {!pending&&!failed&&result?.entries.length===0&&<p>Завершённых заездов пока нет.</p>}
   {entries.length>0&&<ol className="arcade-ranking-list" aria-label="Места игроков">

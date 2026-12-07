@@ -43,4 +43,3 @@
 }
 @media(prefers-reduced-motion:reduce){.tutorial-hand[data-motion]{animation:none}}
 .tour-dialog #tour-description{margin:0;text-align:center;line-height:1.55;font-size:clamp(14px,4vw,16px)}
-.tour-dialog [role=alert]{margin:0;color:#ffb5b5;font-size:13px}

@@ -75,23 +75,30 @@ export function roadLane(road:Road,index:number):Lane{
  return lane;
 }
 
-export function roadVehicles(road:Road,index:number,top=0,bottom=roadHeight):RoadVehicle[]{
- if(index<1||isRoadRefuge(index))return [];
+export function visitRoadVehicles(road:Road,index:number,top:number,bottom:number,
+ visit:(kind:VehicleKind,x:number,y:number,direction:Direction,cycle:number,passage:number)=>boolean|void){
+ if(index<1||isRoadRefuge(index))return;
  const {kind,speed,direction,period,openingAt,passages}=roadLane(road,index);
- const localTime=road.time-openingAt;
+ const localTime=road.time-openingAt,x=laneCenter(index);
  const start=(top-crossingY)*direction,end=(bottom-crossingY)*direction;
  const pad=kind.length/2+12;
  const earliest=localTime-(Math.max(start,end)+pad)/speed;
  const latest=localTime-(Math.min(start,end)-pad)/speed;
- const vehicles:RoadVehicle[]=[];
  for(let cycle=Math.floor(earliest/period);cycle<=Math.floor(latest/period);cycle++){
   for(let i=0;i<passages.length;i++){
    const at=cycle*period+passages[i];
    if(at<earliest||at>latest)continue;
    const y=crossingY+(localTime-at)*speed*direction;
-   vehicles.push({kind,x:laneCenter(index),y,id:index+':'+cycle+':'+i,direction});
+   if(visit(kind,x,y,direction,cycle,i))return;
   }
  }
+}
+
+export function roadVehicles(road:Road,index:number,top=0,bottom=roadHeight):RoadVehicle[]{
+ const vehicles:RoadVehicle[]=[];
+ visitRoadVehicles(road,index,top,bottom,(kind,x,y,direction,cycle,passage)=>{
+  vehicles.push({kind,x,y,id:index+':'+cycle+':'+passage,direction});
+ });
  return vehicles;
 }
 
@@ -104,9 +111,13 @@ export function hopRoad(road:Road,direction:Direction){
 
 function hitAt(road:Road,x:number,y:number){
  const lane=Math.floor(x/laneWidth);
- for(const vehicle of roadVehicles(road,lane,y,y)){
-  if(Math.abs(vehicle.x-x)<vehicle.kind.width/2+playerRadius-2&&Math.abs(vehicle.y-y)<vehicle.kind.length/2+playerRadius-2)return vehicle;
- }
+ let hit:RoadVehicle|undefined;
+ visitRoadVehicles(road,lane,y,y,(kind,center,vehicleY,direction,cycle,passage)=>{
+  if(!(Math.abs(center-x)<kind.width/2+playerRadius-2&&Math.abs(vehicleY-y)<kind.length/2+playerRadius-2))return;
+  hit={kind,x:center,y:vehicleY,id:lane+':'+cycle+':'+passage,direction};
+  return true;
+ });
+ return hit;
 }
 
 function stepTraffic(road:Road,dt:number){

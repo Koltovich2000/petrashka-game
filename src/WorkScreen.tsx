@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {ErrorNotice} from './ErrorNotice';
 import {serverNow} from './gameClock';
 import {rubles} from './money';
 import type {Game} from './game';
@@ -18,6 +19,7 @@ export function WorkScreen({game,level,active,onJob,onBuyPig,onPigStroke}:{
 }){
  const [now,setNow]=useState(serverNow());
  const [feedback,setFeedback]=useState('');
+ const [jobError,setJobError]=useState('');
  const [busyJob,setBusyJob]=useState<JobId>();
  const [pigPurchase,setPigPurchase]=useState<'idle'|'pending'|'failed'>('idle');
  useEffect(()=>{
@@ -36,8 +38,11 @@ export function WorkScreen({game,level,active,onJob,onBuyPig,onPigStroke}:{
  }
  async function claim(id:JobId){
   if(busyJob)return;
-  setBusyJob(id);
-  try{setFeedback(await onJob(id)?`Смена завершена: +${rubles(jobs[id].pay)}!`:'Не удалось завершить смену.');}
+  setBusyJob(id);setFeedback('');setJobError('');
+  try{
+   if(await onJob(id))setFeedback(`Смена завершена: +${rubles(jobs[id].pay)}!`);
+   else setJobError('Не удалось завершить смену.');
+  }catch{setJobError('Не удалось завершить смену.');}
   finally{setBusyJob(undefined);}
  }
  return <section className="work-screen" aria-labelledby="work-title">
@@ -50,7 +55,6 @@ export function WorkScreen({game,level,active,onJob,onBuyPig,onPigStroke}:{
     {pigOwned?'✓ Куплено':pigPurchase==='pending'?'Покупаем…':`Купить · ${rubles(pigPrice)}`}
    </button>
    {!pigOwned&&game.economy.balance<pigPrice&&<p>Не хватает {rubles(pigPrice-game.economy.balance)}.</p>}
-   {!pigOwned&&pigPurchase==='failed'&&<p role="status">Не удалось купить свина. Попробуй ещё раз.</p>}
   </div>
   <h2 className="work-more-title">Другие профессии</h2>
   <div className="work-jobs">{(Object.keys(jobs) as JobId[]).map(id=>{
@@ -61,5 +65,6 @@ export function WorkScreen({game,level,active,onJob,onBuyPig,onPigStroke}:{
    </article>;
   })}</div>
   {feedback&&<p className="work-feedback" role="status">{feedback}</p>}
+  <ErrorNotice message={jobError||(!pigOwned&&pigPurchase==='failed'?'Не удалось купить свина. Попробуй ещё раз.':'')}/>
  </section>;
 }

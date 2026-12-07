@@ -1,5 +1,5 @@
 import {useId} from 'react';
-import pig from './assets/secret-pig.png';
+import pig from './assets/secret-pig.webp';
 
 // Each cut follows a line that the animation holds fixed. The moving layer extends
 // a few pixels under the body to cover the antialiased edge along that line.

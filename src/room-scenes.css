@@ -464,7 +464,6 @@
  0%,100%{transform:rotate(11deg)}
  50%{transform:rotate(-11deg)}
 }
-.speaker-error{position:absolute;z-index:14;left:10%;right:10%;top:12%;padding:9px;border-radius:8px;background:#211c37ee;color:#fff0e7;font:12px/1.4 system-ui;text-align:center}
 @media(prefers-reduced-motion:reduce){.room-speaker .speaker-woofer{animation:none!important}}
 
 /* These sprites follow both dimensions of the room backdrop. */

@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {GameIcon} from './GameIcon';
+import {ErrorNotice} from './ErrorNotice';
 import {hospitalAdController,type HospitalAds} from './hospitalAds';
 import {maxCharacterNameLength,parseCharacterName} from './characterName';
 import './game-events.css';
@@ -70,7 +71,7 @@ export function RenameDialog(p:Props){
    </button>
    {!p.ads&&<p role="status">Реклама сейчас недоступна.</p>}
    {p.ads?.pending&&!busy&&<p role="status">Ждём подтверждение просмотра…</p>}
-   {(p.error||message)&&<p role="alert">{p.error||message}</p>}
+   <ErrorNotice message={p.error||message}/>
   </div>
  </dialog>;
 }

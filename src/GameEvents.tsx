@@ -9,6 +9,7 @@ import {GameIcon} from './GameIcon';
 import {ActivityIcon} from './ActivityIcon';
 import {PastelIcon} from './PastelIcon';
 import {GiftSpotlight} from './GiftSpotlight';
+import {ErrorNotice} from './ErrorNotice';
 import {roadWeeklyPrizePrefix} from './roadWeek';
 import {giftSpotlightPrefix,pollGiftPrefix,type PollState,type WorldState} from './world';
 import './game-events.css';
@@ -41,13 +42,15 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
  const earlier=pending.filter(reward=>reward.day!==day).sort((a,b)=>b.day-a.day||byTaskTier(a.id,b.id));
  const [claiming,setClaiming]=useState(false);
  const [feedback,setFeedback]=useState('');
+ const [claimError,setClaimError]=useState('');
  useEffect(()=>{dialog.current?.showModal();},[]);
  async function claim(reward:DailyReward){
   if(claiming)return;
-  setClaiming(true);setFeedback('');
+  setClaiming(true);setFeedback('');setClaimError('');
   try{
    const saved=await onClaim(reward);
-   setFeedback(saved?`Получено ${rubles(tasks[reward.id].reward)}.`:'Не удалось получить награду. Попробуй ещё раз.');
+   if(saved)setFeedback(`Получено ${rubles(tasks[reward.id].reward)}.`);
+   else setClaimError('Не удалось получить награду. Попробуй ещё раз.');
   }finally{setClaiming(false);}
  }
  return <dialog ref={dialog} className="event-dialog task-notebook" aria-labelledby="daily-title" onClose={onClose}>
@@ -56,6 +59,7 @@ export function DailyNotebook({game,serverNow,onClose,onClaim}:{game:Game;server
   <p className="task-reset">Задания обновляются каждый день в 12:00 МСК. До обновления {remainingTime(nextDailyReset(now),now)}.</p>
   {game.tutorial<TUTORIAL.done&&<p>Задания начнут засчитываться после обучения.</p>}
   {feedback&&<p role="status">{feedback}</p>}
+  <ErrorNotice message={claimError}/>
   {daily?<ol>{[...daily.ids].sort(byTaskTier).map(id=>{
    const task=tasks[id];
    const count=daily.counts[id]??0;
@@ -143,7 +147,7 @@ function PollNotice({poll,serverNow,playerId,suspended,onVote,onOpenChange}:{pol
     <p className="poll-question" dir="auto">{poll.question}</p>
     {poll.counts?<PollResults poll={poll}/>:waiting?<p role="status">Подводим итоги…</p>:
      <div className={"poll-options"+(poll.options.length>6?" poll-many":"")}>{poll.options.map((option,index)=><button type="button" key={option} disabled={busy} onClick={()=>void vote(index)}>{option}</button>)}</div>}
-    {error&&!done&&!waiting&&poll.choice===null&&<p role="alert">{error}</p>}
+    {!done&&!waiting&&poll.choice===null&&<ErrorNotice message={error}/>}
     <footer className="poll-meta">
      <span><GameIcon name="voters"/>{total} {voteWords[votePlural.select(total)]}</span>
      {!done&&<span><ActivityIcon name="clock"/><time dateTime={new Date(poll.endsAt).toISOString()}>Осталось {remainingTime(poll.endsAt,now)}</time></span>}
@@ -181,7 +185,7 @@ function MessageNotice({message,suspended,onRead}:{message:NonNullable<WorldStat
     :<><GameIcon name="megaphone"/>Сообщение<GameIcon name="megaphone"/></>}</h2>
    <button type="button" className="event-close" aria-label="Закрыть сообщение" disabled={busy} onClick={()=>void dismiss()}>×</button>
    <p className="game-message-text" dir="auto">{message.text}</p>
-   {error&&<p role="alert">{error}</p>}
+   <ErrorNotice message={error}/>
   </div>
  </dialog>;
 }

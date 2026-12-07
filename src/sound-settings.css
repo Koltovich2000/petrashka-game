@@ -41,7 +41,7 @@ html[data-effects=light] .sound-settings::backdrop {backdrop-filter:none}
  inset:0 auto auto 0;
  width:84.5%;
  aspect-ratio:744/164;
- background-image:url('./assets/sound-settings/garland.png');
+ background-image:url('./assets/sound-settings/garland.webp');
 }
 .sound-settings-card::after {
  inset:auto 0 0;
@@ -257,7 +257,6 @@ html[data-effects=light] .sound-settings::backdrop {backdrop-filter:none}
  font-size:max(16px,1em);
 }
 .game-suggestion-form p {margin:0;line-height:1.35}
-.game-suggestion-form [role=alert] {color:#ffd0dd}
 .modern .game-suggestion-form button.gold-button:not(.mascot):not(.mini-stats button) {
  justify-self:center;
  width:auto;

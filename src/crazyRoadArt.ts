@@ -1,4 +1,4 @@
-import {crossingY,isRoadRefuge,laneWidth,roadLane,roadSplatWidth,roadVehicles,traffic,type Road,type RoadVehicle} from './crazyRoad';
+import {crossingY,isRoadRefuge,laneWidth,roadLane,roadSplatWidth,visitRoadVehicles,traffic,type Road,type VehicleKind} from './crazyRoad';
 
 type Brush=CanvasRenderingContext2D;
 export type RoadArt={traffic:HTMLImageElement;splat:HTMLImageElement};
@@ -44,7 +44,7 @@ function drawWheelHub(c:Brush,x:number,y:number,angle:number,light:string){
  block(c,'#978294',x-spokeX-.4,y-spokeY-.45,.8,.9);
 }
 
-function paintVehicle(c:Brush,atlas:HTMLImageElement,{kind,x,y,direction}:RoadVehicle,phase:number){
+function paintVehicle(c:Brush,atlas:HTMLImageElement,kind:VehicleKind,x:number,y:number,direction:1|-1,phase:number){
  const {width,length}=kind;
  const slot=traffic.indexOf(kind);
  const sourceX=slot%2*tileSize+tilePadding,sourceY=Math.floor(slot/2)*tileSize+tilePadding;
@@ -77,7 +77,7 @@ function vehicleSprites(atlas:HTMLImageElement){
   for(const direction of [-1,1] as const){
    const y=(slot*2+(direction===1?1:0)+.5)*frameHeight;
    for(let frame=0;frame<animationFrames;frame++){
-    paintVehicle(context,atlas,{kind,direction,x:(frame+.5)*frameWidth,y,id:''},frame*2*Math.PI/animationFrames);
+    paintVehicle(context,atlas,kind,(frame+.5)*frameWidth,y,direction,frame*2*Math.PI/animationFrames);
    }
   }
  });
@@ -85,10 +85,9 @@ function vehicleSprites(atlas:HTMLImageElement){
  return sheet;
 }
 
-function drawVehicle(c:Brush,atlas:HTMLImageElement,sheet:HTMLCanvasElement|undefined,vehicle:RoadVehicle){
- const {kind,x,y,direction}=vehicle;
+function drawVehicle(c:Brush,atlas:HTMLImageElement,sheet:HTMLCanvasElement|undefined,kind:VehicleKind,x:number,y:number,direction:1|-1){
  const phase=y/(kind.id==='chicken'?3.5:2.8);
- if(!sheet){paintVehicle(c,atlas,vehicle,phase);return;}
+ if(!sheet){paintVehicle(c,atlas,kind,x,y,direction,phase);return;}
  const frame=Math.floor(phase*animationFrames/(2*Math.PI))&(animationFrames-1);
  const row=traffic.indexOf(kind)*2+(direction===1?1:0);
  c.drawImage(sheet,frame*frameWidth,row*frameHeight,frameWidth,frameHeight,
@@ -184,9 +183,8 @@ export function createRoadRenderer(c:Brush){
   }
   if(art){
    const sprites=vehicleSprites(art.traffic);
-   for(let index=first;index<=last;index++){
-    for(const vehicle of roadVehicles(road,index,top,bottom))drawVehicle(c,art.traffic,sprites,vehicle);
-   }
+   const paintTraffic=(kind:VehicleKind,x:number,y:number,direction:1|-1)=>drawVehicle(c,art.traffic,sprites,kind,x,y,direction);
+   for(let index=first;index<=last;index++)visitRoadVehicles(road,index,top,bottom,paintTraffic);
   }
   c.restore();
  };

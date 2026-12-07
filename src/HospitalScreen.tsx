@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import {ErrorNotice} from './ErrorNotice';
 import {rubles} from './economy';
 import type {Game} from './game';
 import {hospitalQuote,hospitalRules,type Hospital} from './hospital';
@@ -162,8 +163,7 @@ export function HospitalScreen({game,hospital,error,paymentPending,ads,onPayDebt
    </p>}
    {paymentPending&&<p role="status">Ждём подтверждение предыдущей оплаты от Telegram.</p>}
    {ads?.pending&&!busy&&!paymentPending&&<p role="status">Ждём подтверждение просмотра. Если оно не придёт, попробуй ещё раз, когда кнопка станет доступна.</p>}
-   {message&&!paymentPending&&!ads?.pending&&<p role="status">{message}</p>}
-   {error&&<p role="alert">{error}</p>}
+   <ErrorNotice message={error||(!paymentPending&&!ads?.pending?message:'')}/>
    <div className="hospital-actions">
     <button type="button" className="hospital-next" disabled={busy||paymentPending} onClick={()=>void payDebt()}><HospitalIcon name="coins"/>Оплатить долг</button>
     <button type="button" className="hospital-ad" disabled={busy||paymentPending||!ads||ads.pending}

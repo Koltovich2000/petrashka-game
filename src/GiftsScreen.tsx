@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {GiftArtwork,premiumGiftPrice} from './GiftArtwork';
+import {ErrorNotice} from './ErrorNotice';
 import {PastelIcon} from './PastelIcon';
 import {starPaymentsAvailable,starPaymentRequest,onTelegramLifecycle,openStarInvoice} from './telegram';
 import {maxGiftWishLength} from './giftWish';
@@ -34,6 +35,7 @@ export function GiftsScreen({active}:{active:boolean}) {
  const paymentInProgress = useRef(false);
  const [pendingInvoice,setPendingInvoice] = useState<string|null>(null);
  const [notice,setNotice] = useState('');
+ const [paymentError,setPaymentError] = useState('');
  const dialog = useRef<HTMLDialogElement>(null);
  const catalogRequest = useRef<AbortController|null>(null);
  const catalogScroll = useRef(0);
@@ -99,6 +101,7 @@ export function GiftsScreen({active}:{active:boolean}) {
   setAnonymous(false);
   setWish('');
   setNotice('');
+  setPaymentError('');
   setCatalogError(false);
   catalogRequest.current?.abort();
   const controller = new AbortController();
@@ -135,10 +138,12 @@ export function GiftsScreen({active}:{active:boolean}) {
   if (!pendingInvoice || paymentInProgress.current) return;
   paymentInProgress.current = true;
   setPaying(true);
+  setPaymentError('');
   try {
    await checkPayment(pendingInvoice,1);
   } catch (error) {
-   setNotice(error instanceof Error ? error.message : 'Не удалось проверить платёж.');
+   setNotice('');
+   setPaymentError(error instanceof Error ? error.message : 'Не удалось проверить платёж.');
   } finally {
    setPaying(false);
    paymentInProgress.current = false;
@@ -150,18 +155,18 @@ export function GiftsScreen({active}:{active:boolean}) {
   paymentInProgress.current = true;
   setPaying(true);
   setNotice('');
+  setPaymentError('');
   try {
    const {id,url} = await starPaymentRequest<{id:string;url:string}>('/api/gifts/invoice',{giftId:gift.id,anonymous,wish:wish.trim()});
    const status = await openStarInvoice(url);
-   if (status === 'cancelled' || status === 'failed') {
-    setNotice(status === 'cancelled' ? 'Оплата отменена.' : 'Оплата не прошла. Попробуйте ещё раз.');
-    return;
-   }
+   if (status === 'cancelled') {setNotice('Оплата отменена.');return;}
+   if (status === 'failed') {setPaymentError('Оплата не прошла. Попробуйте ещё раз.');return;}
    setModal(null);
    setPendingInvoice(id);
    await checkPayment(id,status === 'unconfirmed' ? 1 : 8);
   } catch (error) {
-   setNotice(error instanceof Error ? error.message : 'Не удалось открыть оплату.');
+   setNotice('');
+   setPaymentError(error instanceof Error ? error.message : 'Не удалось открыть оплату.');
   } finally {
    setPaying(false);
    paymentInProgress.current = false;
@@ -180,7 +185,9 @@ export function GiftsScreen({active}:{active:boolean}) {
    {notice && <span role="status">{notice}</span>}
    {pendingInvoice && <button type="button" disabled={paying} onClick={() => void recheckPayment()}>Проверить оплату</button>}
   </div>}
-  {wallError && <p className="gifts-notice" role="status">Стенд временно недоступен. <button type="button" onClick={() => setRefresh(value => value + 1)}>Обновить</button></p>}
+  {!modal&&<ErrorNotice message={paymentError}/>}
+  {!modal&&!paymentError&&wallError&&<ErrorNotice message="Стенд временно недоступен."
+   retryLabel="Обновить" onRetry={()=>setRefresh(value=>value+1)}/>}
   <div className="gifts-wall" aria-label="Общий стенд подарков" aria-busy={(!wall || changingPage) && !wallError}>
    <div className="gifts-shelves">
     {Array.from({length:pageSize},(_,index) => {
@@ -231,7 +238,7 @@ export function GiftsScreen({active}:{active:boolean}) {
       <h2 id="gift-dialog-title">Выбрать подарок</h2>
       <button type="button" className="gifts-dialog-close" aria-label="Закрыть" onClick={()=>setModal(null)}>×</button>
      </div>
-     {catalogError && <p role="status">Не удалось загрузить каталог. <button type="button" onClick={openCatalog}>Повторить</button></p>}
+     {catalogError && <ErrorNotice message="Не удалось загрузить каталог." onRetry={openCatalog}/>}
      {!catalog && !catalogError && <p role="status">Загружаем каталог…</p>}
      {catalog && <div className="gifts-catalog">{catalog.catalog.map(gift =>
       <button key={gift.id} type="button" data-gift={gift.icon} data-premium={gift.price>=premiumGiftPrice||undefined} onClick={()=>{
@@ -253,8 +260,9 @@ export function GiftsScreen({active}:{active:boolean}) {
      <label className="gifts-anonymous"><input type="checkbox" checked={anonymous} onChange={event => setAnonymous(event.target.checked)} disabled={paying}/>Подарить анонимно</label>
      {unavailable && <p>{unavailable}</p>}
      {notice && <p className="gifts-notice" role="status">{notice}</p>}
+     <ErrorNotice message={paymentError}/>
      <div className="gifts-confirm-actions">
-      <button type="button" disabled={paying} onClick={() => {setNotice('');setModal({kind:'catalog'});}}>Назад</button>
+      <button type="button" disabled={paying} onClick={() => {setNotice('');setPaymentError('');setModal({kind:'catalog'});}}>Назад</button>
       <button type="button" className="gold-button" disabled={paying || Boolean(unavailable)} onClick={() => pay(modal.gift)}>{paying ? 'Открываем оплату…' : 'Подтвердить и оплатить'}</button>
      </div>
     </>}

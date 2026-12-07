@@ -1,34 +1,16 @@
-import {getEffectsOutput} from './sound';
-import {useEffect} from 'react';
-import {getSoundContext,isSoundMuted,soundEpoch,trackSoundSource} from './sound';
+import {useEffect,useRef} from 'react';
+import {getEffectsOutput,getSoundContext,isSoundMuted,soundEpoch,trackSoundSource} from './sound';
 
 const count=6;
-const downloads=new Map<number,Promise<ArrayBuffer>>();
 const recordings=new Map<number,Promise<AudioBuffer>>();
-
-function download(index:number){
- let task=downloads.get(index);
- if(!task){
-  task=fetch(`/assets/audio/character-held-${index+1}.wav`).then(response=>{
-   if(!response.ok)throw new Error('Held voice unavailable');
-   return response.arrayBuffer();
-  }).catch(error=>{downloads.delete(index);throw error;});
-  downloads.set(index,task);
- }
- return task;
-}
-
-export function prepareHeldVoices(){
- for(let index=0;index<count;index++)void download(index).catch(()=>{});
- const audio=getSoundContext(false);
- if(!audio)return;
- for(let index=0;index<count;index++)void decode(index,audio).catch(()=>{});
-}
 
 function decode(index:number,audio:AudioContext){
  let task=recordings.get(index);
  if(!task){
-  task=download(index).then(data=>audio.decodeAudioData(data.slice(0)))
+  task=fetch(`/assets/audio/character-held-${index+1}.wav`).then(async response=>{
+   if(!response.ok)throw new Error('Held voice unavailable');
+   return audio.decodeAudioData(await response.arrayBuffer());
+  })
    .catch(error=>{recordings.delete(index);throw error;});
   recordings.set(index,task);
  }
@@ -36,9 +18,13 @@ function decode(index:number,audio:AudioContext){
 }
 
 export function useHeldVoice(held:boolean,active=true){
- useEffect(()=>{
-  if(active)prepareHeldVoices();
- },[active]);
+ const firstClip=useRef<number|undefined>(undefined);
+ function prepareHeldVoice(){
+  const audio=getSoundContext(false);
+  if(!audio)return;
+  firstClip.current??=Math.floor(Math.random()*count);
+  void decode(firstClip.current,audio).catch(()=>{});
+ }
  useEffect(()=>{
   if(!held||!active)return;
   let disposed=false;
@@ -61,7 +47,8 @@ export function useHeldVoice(held:boolean,active=true){
    const audio=getSoundContext(false);
    if(disposed||!audio||isSoundMuted())return;
    const epoch=soundEpoch(),request=generation;
-   let index=Math.floor(Math.random()*(previous<0?count:count-1));
+   let index=previous<0?(firstClip.current??Math.floor(Math.random()*count)):Math.floor(Math.random()*(count-1));
+   firstClip.current=undefined;
    if(previous>=0&&index>=previous)index++;
    previous=index;
    void decode(index,audio).then(buffer=>{
@@ -96,4 +83,5 @@ export function useHeldVoice(held:boolean,active=true){
    document.removeEventListener('visibilitychange',sync);
   };
  },[held,active]);
+ return prepareHeldVoice;
 }

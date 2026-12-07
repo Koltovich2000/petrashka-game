@@ -1,4 +1,5 @@
 import {Fragment,useState,type FormEvent} from 'react';
+import {ErrorNotice} from './ErrorNotice';
 import {TUTORIAL} from './balance';
 import {furnitureCatalog,activities,locationIds,locationLabels,type FurnitureId} from './activities';
 import {maxCharacterNameLength,parseCharacterName} from './characterName';
@@ -26,17 +27,17 @@ interface Props {
 export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDogFood}:Props) {
  const [buying,setBuying]=useState<FurnitureId|null>(null);
  const [purchaseMessage,setPurchaseMessage]=useState('');
+ const [purchaseError,setPurchaseError]=useState('');
  async function purchase(id:FurnitureId){
   if(buying)return;
   const item=furnitureCatalog.find(item=>item.id===id);
   if(!item)return;
-  setBuying(id);setPurchaseMessage('');
+  setBuying(id);setPurchaseMessage('');setPurchaseError('');
   try{
    const bought=await onBuy(id);
-   setPurchaseMessage(bought
-    ?`Куплено: ${item.name}. Комната: ${locationLabels[item.location]}.`
-    :'Не удалось купить предмет. Проверь соединение и попробуй ещё раз.');
-  }catch{setPurchaseMessage('Не удалось купить предмет. Попробуй ещё раз.');}
+   if(bought)setPurchaseMessage(`Куплено: ${item.name}. Комната: ${locationLabels[item.location]}.`);
+   else setPurchaseError('Не удалось купить предмет. Проверь соединение и попробуй ещё раз.');
+  }catch{setPurchaseError('Не удалось купить предмет. Попробуй ещё раз.');}
   finally{setBuying(null);}
  }
  const [dogName,setDogName]=useState('');
@@ -95,6 +96,7 @@ export function Shop({game,onBuy,onAdoptDog,onSurrenderDog,onReclaimDog,onBuyDog
  return <section className="shop-screen" aria-labelledby="shop-title">
   <h1 id="shop-title" className="shop-visually-hidden">Магазин</h1>
   {purchaseMessage&&<p className="shop-feedback" role="status">{purchaseMessage}</p>}
+  <ErrorNotice message={purchaseError}/>
   {locationIds.map(location=><Fragment key={location}>
    <section className="shop-room" aria-labelledby={`shop-room-${location}`}>
     <h2 className="shop-section-heading" data-location={location} id={`shop-room-${location}`}>

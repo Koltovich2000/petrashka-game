@@ -16,7 +16,6 @@
  box-shadow:0 5px 16px #0f092ba8;color:#fff4fb;font:750 clamp(13px,3.8vw,16px)/1.4 system-ui,sans-serif;
 }
 .gift-spotlight-card p{margin:0}
-.gift-spotlight-card [role=alert]{grid-column:1/-1;color:#ffd2df;font-size:12px}
 .gift-spotlight .gift-spotlight-close:not(.mascot):not(.mini-stats button){
  display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid #d5acee;
  border-radius:50%;background:#72499a;clip-path:none;box-shadow:none;color:white;font:600 23px/1 system-ui,sans-serif;

@@ -1,5 +1,6 @@
 import {useId,useRef,useState,type FormEvent} from 'react';
 import type {Location} from './activities';
+import {ErrorNotice} from './ErrorNotice';
 import {maxSuggestionLength,newSuggestionId,parseSuggestionText} from './suggestions';
 
 const errors:Record<string,string>={
@@ -58,7 +59,7 @@ export function SuggestionForm({token,location}:{token?:string;location:Location
    autoFocus onChange={event=>{setText(event.target.value);setError('');setSent(false);}}/>
   {!token&&<p>Чтобы отправить предложение, открой игру через Telegram.</p>}
   {sent&&<p role="status">Спасибо! Предложение отправлено.</p>}
-  {error&&<p role="alert">{error}</p>}
+  <ErrorNotice message={error}/>
   <button type="submit" className="gold-button" disabled={busy||!token||!parseSuggestionText(text)}>
    {busy?'Отправляем…':'Отправить'}
   </button>

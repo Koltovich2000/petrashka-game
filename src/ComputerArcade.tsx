@@ -1,12 +1,13 @@
 import {memo,useEffect,useLayoutEffect,useRef,useState,type ComponentProps} from 'react';
 import {computerRunEnergy,type ComputerSession} from './activities';
 import {GameIcon} from './GameIcon';
+import {ErrorNotice} from './ErrorNotice';
 import {PixelAvatar} from './PixelAvatar';
 import {PixelIcon} from './PixelIcon';
 import {RoadRanking,type RoadRankingLoader} from './RoadRanking';
 import {roadWeeklyRule} from './roadWeek';
-import trafficSpriteUrl from './assets/crazy-road-traffic.png';
-import flattenedSpriteUrl from './assets/crazy-road-flattened.png';
+import trafficSpriteUrl from './assets/crazy-road-traffic.webp';
+import flattenedSpriteUrl from './assets/crazy-road-flattened.webp';
 import {crossingY,hopRoad,newRoad,roadHeight,roadHopTime,roadVehicles,roadWidth,stepRoad,type Road,type RoadVehicle} from './crazyRoad';
 import {createRoadRenderer,roadViewTop,type RoadArt} from './crazyRoadArt';
 import {prepareRoadCrashSound,roadTrafficSound} from './crazyRoadSound';
@@ -37,6 +38,12 @@ async function loadSprite(src:string){
  await image.decode();
  return image;
 }
+let roadArtTask:Promise<RoadArt>|undefined;
+function prepareRoadArt(){
+ return roadArtTask??=Promise.all([loadSprite(trafficSpriteUrl),loadSprite(flattenedSpriteUrl)])
+  .then(([traffic,splat])=>({traffic,splat}))
+  .catch(error=>{roadArtTask=undefined;throw error;});
+}
 
 export function ComputerArcade({session,playerId,playerName,energy,blocked,look,loadRanking,onCommand,onClose}:{
  session:ComputerSession;playerId?:string;energy:number;blocked:boolean;look:AvatarLook;
@@ -63,8 +70,8 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
  },[]);
  useEffect(()=>{
   let mounted=true;
-  void Promise.all([loadSprite(trafficSpriteUrl),loadSprite(flattenedSpriteUrl)]).then(([traffic,splat])=>{
-   if(mounted)setArt({traffic,splat});
+  void prepareRoadArt().then(images=>{
+   if(mounted)setArt(images);
   },()=>{if(mounted)setArtError(true);});
   return()=>{mounted=false;};
  },[]);
@@ -128,7 +135,7 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
    </div>
    <div className="arcade-score"><span>Полосы</span><strong>{distance}</strong></div>
   </header>
-  {(!run||run.crash||message)&&<div className="arcade-actions">
+  {(!run||run.crash)&&<div className="arcade-actions">
    {!run&&<>
     <p>{roadWeeklyRule}</p>
     {session.running
@@ -141,9 +148,9 @@ export function ComputerArcade({session,playerId,playerName,energy,blocked,look,
      ?<button type="button" className="gold-button" disabled={!canRetry} onClick={()=>void start()}>{waiting?'Запускаем…':<>Ещё раз · {attemptCost}</>}</button>
      :<button type="button" disabled={waiting||blocked} onClick={()=>void finish(run.attempt,run.crash!.distance)}>{waiting?'Сохраняем…':'Сохранить результат'}</button>}
    </>}
-   {message||artError?<p className="arcade-feedback" role="status">{message||'Не удалось загрузить спрайты. Открой игру снова.'}</p>
-    :needsEnergy&&<p className="arcade-feedback">Для новой попытки нужно {computerRunEnergy} энергии.</p>}
+   {needsEnergy&&<p className="arcade-feedback">Для новой попытки нужно {computerRunEnergy} энергии.</p>}
   </div>}
+  <ErrorNotice message={message||(artError?'Не удалось загрузить спрайты. Открой игру снова.':'')}/>
   {rankingOpen&&<RoadRanking playerName={playerName} load={loadRanking} onClose={()=>setRankingOpen(false)}/>}
  </main>;
 }

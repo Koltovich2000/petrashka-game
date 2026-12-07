@@ -4,6 +4,7 @@ import {defaultOutfit} from './wardrobe';
 import {defaultCharacterName,maxCharacterNameLength,parseCharacterName} from './characterName';
 
 import farewell from './assets/intro/farewell.webp';
+import {ErrorNotice} from './ErrorNotice';
 import train from './assets/intro/train.webp';
 import apartment from './assets/intro/apartment.webp';
 
@@ -56,7 +57,7 @@ export function Intro({index,onNext,onFinish,error,requireName,renaming,nameErro
       <button className={illustrated?'intro-image-next':'intro-fallback-next'} style={{top:scene.buttonTop}}
         onClick={onNext}>Далее</button>
     </div>
-    {error&&<p role="alert">{error}</p>}
+    <ErrorNotice message={error}/>
   </main>;
 
   return <main className="app intro">
@@ -80,8 +81,7 @@ export function Intro({index,onNext,onFinish,error,requireName,renaming,nameErro
             placeholder="Придумай имя персонажу" autoComplete="off" disabled={saving} dir="auto"
             required={requireName} aria-invalid={Boolean(nameError)} aria-describedby={nameError?'character-name-error':undefined}/>
         </label>
-        {nameError&&<p id="character-name-error" role="alert">{nameError}</p>}
-        {!chosenName&&name.trim()&&<p role="alert">Проверь имя и убери непечатаемые символы.</p>}
+        {!chosenName&&name.trim()&&<p>Проверь имя и убери непечатаемые символы.</p>}
         {renaming?<p>После выбора имени ты продолжишь с того же места.</p>:<>
           <p>«Пора обживаться.»</p>
           <p>Баланс: <strong>0 ₽</strong></p>
@@ -91,6 +91,6 @@ export function Intro({index,onNext,onFinish,error,requireName,renaming,nameErro
         {renaming?'Сохранить имя':'Начать жизнь в Москве'}
       </button>
     </form>
-    {error&&<p role="alert">{error}</p>}
+    <ErrorNotice id={nameError?'character-name-error':undefined} message={nameError||error}/>
   </main>;
 }

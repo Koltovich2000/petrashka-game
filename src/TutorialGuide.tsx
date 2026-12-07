@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type CSSProperties,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
+import {ErrorNotice} from './ErrorNotice';
 import {apartmentCleanMs,computerRunEnergy} from './activities';
 import {apartmentCleanPrice} from './apartment';
 import {formatDuration} from './duration';
@@ -157,7 +158,7 @@ export function TourDialog({section,busy,error,onContinue}:{section:TourSection;
   <div className="poll-card">
    <h2 id="tour-title" className="poll-title">{section==='clean'?<PastelIcon name="clean"/>:<GameIcon name={section}/>} {title}</h2>
    <p id="tour-description">{text}</p>
-   {error&&<p role="alert">{error}</p>}
+   <ErrorNotice message={error}/>
    <button type="button" className="poll-ok" autoFocus disabled={busy} onClick={onContinue}>
     {section==='tasks'?'Начать играть':'Дальше'}
    </button>

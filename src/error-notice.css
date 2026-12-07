@@ -1,0 +1,19 @@
+.error-notice{
+ position:fixed;inset:50% auto auto 50%;z-index:220;transform:translate(-50%,-50%);
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;
+ width:max-content;max-width:min(390px,calc(100vw - 32px));margin:0;padding:10px 10px 10px 14px;
+ border:1px solid #f3a5cc;border-radius:15px;background:#39244f;color:#fff4fb;
+ box-shadow:0 6px 24px #170f2ec4;text-align:start;overflow-wrap:anywhere;font:650 14px/1.45 system-ui,sans-serif;
+}
+.error-notice[popover]:not(:popover-open){display:none}
+.error-notice[data-error-fallback]{z-index:210}
+body:has(.error-notice:not([data-error-fallback],[hidden] *,[inert] *,dialog:not([open]) *)) .error-notice[data-error-fallback]{display:none}
+.error-notice:has(.error-notice-retry){grid-template-columns:minmax(0,1fr)}
+.error-notice .error-notice-button:not(.mascot):not(.mini-stats button){
+ width:40px;height:40px;min-height:40px;padding:0;border:1px solid #ca92eb;border-radius:11px;
+ background:#5b3b76;clip-path:none;box-shadow:none;color:inherit;font:650 23px/1 system-ui;
+}
+.error-notice .error-notice-button:not(.mascot):not(.mini-stats button)::before{content:none}
+.error-notice .error-notice-retry:not(.mascot):not(.mini-stats button){
+ justify-self:center;width:auto;padding-inline:14px;font-size:13px;
+}

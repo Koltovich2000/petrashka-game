@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
+import {ErrorNotice} from './ErrorNotice';
 import type {GameMessage} from './world';
 import './gift-spotlight.css';
 
@@ -61,7 +62,7 @@ export function GiftSpotlight({message,target,onRead,onOpen}:Props){
     <p id="gift-spotlight-text">{message.text}</p>
     <button type="button" className="gift-spotlight-close" aria-label="Закрыть подсказку" disabled={busy}
      onClick={()=>void dismiss()}>×</button>
-    {error&&<p role="alert">{error}</p>}
+    <ErrorNotice message={error}/>
    </div>
   </>}
  </dialog>,document.body);
